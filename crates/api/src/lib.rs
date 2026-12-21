@@ -1,20 +1,23 @@
-use axum::{routing::get, Router};
+mod auth;
+
+use auth::User;
+use axum::{routing::get, Json, Router};
 use tower_service::Service;
 use worker::*;
 
-fn router() -> Router {
-    Router::new().route("/", get(root))
+fn router(env: Env) -> Router {
+    Router::new().route("/api/me", get(me)).with_state(env)
 }
 
 #[event(fetch)]
 async fn fetch(
     req: HttpRequest,
-    _env: Env,
+    env: Env,
     _ctx: Context,
 ) -> Result<axum::http::Response<axum::body::Body>> {
-    Ok(router().call(req).await?)
+    Ok(router(env).call(req).await?)
 }
 
-pub async fn root() -> &'static str {
-    "Hello Axum!"
+async fn me(user: User) -> Json<User> {
+    Json(user)
 }
