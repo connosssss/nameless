@@ -1,0 +1,6 @@
+name = "notebook-api"
+main = "build/index.js"
+compatibility_date = "2026-12-20"
+
+[build]
+command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"

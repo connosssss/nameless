@@ -1,0 +1,5 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/wasm"]
+# crates/api is a Cloudflare Worker (wasm32 only), built by its own wrangler setup.
+exclude = ["crates/api"]
