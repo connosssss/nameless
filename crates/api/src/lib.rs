@@ -1,14 +1,23 @@
 mod auth;
+mod courses;
 mod db;
+mod error;
 
 use auth::User;
-use axum::{http::StatusCode, routing::get, Json, Router};
-use db::{Db, DbError};
+use axum::{
+    http::StatusCode,
+    routing::{delete, get},
+    Json, Router,
+};
+use db::Db;
+use error::ApiError;
 use tower_service::Service;
 use worker::*;
 
 fn router(env: Env) -> Router {
     Router::new()
+        .route("/api/courses", get(courses::list).post(courses::create))
+        .route("/api/courses/{id}", delete(courses::delete))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
         .with_state(env)
@@ -28,7 +37,7 @@ async fn me(user: User) -> Json<User> {
 }
 
 /// Confirms the Worker can reach the database.
-async fn health(Db(db): Db) -> Result<StatusCode, DbError> {
+async fn health(Db(db): Db) -> Result<StatusCode, ApiError> {
     db.query_one("select 1", &[]).await?;
     Ok(StatusCode::NO_CONTENT)
 }

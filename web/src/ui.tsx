@@ -45,3 +45,7 @@ export function ErrorMessage({ children }: { children: ReactNode }) {
     </p>
   )
 }
+
+export function TextLink(props: ComponentProps<'a'>) {
+  return <a className="justify-self-start underline hover:text-heading" {...props} />
+}

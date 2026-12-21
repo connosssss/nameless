@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiFetch, authClient } from './auth';
-import { Button, Card, ErrorMessage, Title } from './ui';
+import { Button, Card, ErrorMessage, TextLink, Title } from './ui';
 
 type ApiUser = { id: string; email: string; name: string; emailVerified: boolean };
 
@@ -30,6 +30,7 @@ export function Account() {
 
   return (
     <Card>
+      <TextLink href="#">All courses</TextLink>
       <Title>Signed In</Title>
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {!user && !error && <p>Checking with the API…</p>}
