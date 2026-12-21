@@ -1,12 +1,17 @@
 mod auth;
+mod db;
 
 use auth::User;
-use axum::{routing::get, Json, Router};
+use axum::{http::StatusCode, routing::get, Json, Router};
+use db::{Db, DbError};
 use tower_service::Service;
 use worker::*;
 
 fn router(env: Env) -> Router {
-    Router::new().route("/api/me", get(me)).with_state(env)
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/me", get(me))
+        .with_state(env)
 }
 
 #[event(fetch)]
@@ -20,4 +25,10 @@ async fn fetch(
 
 async fn me(user: User) -> Json<User> {
     Json(user)
+}
+
+/// Confirms the Worker can reach the database.
+async fn health(Db(db): Db) -> Result<StatusCode, DbError> {
+    db.query_one("select 1", &[]).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
