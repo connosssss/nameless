@@ -1,3 +1,4 @@
+mod ask;
 mod auth;
 mod chunks;
 mod courses;
@@ -40,6 +41,12 @@ fn router(env: Env) -> Router {
         )
         .route("/api/sources/{id}/finish", post(chunks::finish))
         .route("/api/courses/{id}/search", get(chunks::search))
+        .route("/api/courses/{id}/ask", post(ask::ask))
+        .route("/api/courses/{id}/conversations", get(ask::list))
+        .route(
+            "/api/courses/{id}/conversations/{conversation_id}",
+            get(ask::read).post(ask::save),
+        )
         .route("/api/read-images", post(llm::read_images))
         .route("/api/health", get(health))
         .route("/api/me", get(me))

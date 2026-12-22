@@ -19,6 +19,7 @@ uuid = { version = "1", features = ["serde"] }
 base64 = "0.23"
 hmac = "0.13"
 sha2 = "0.11"
+futures-util = { version = "0.3", default-features = false }
 
 
 getrandom = { version = "0.4", features = ["wasm_js"] }

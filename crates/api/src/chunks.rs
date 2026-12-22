@@ -28,7 +28,7 @@ pub struct Search {
     q: String,
 }
 
-fn json(text: String) -> impl IntoResponse {
+pub fn json(text: String) -> impl IntoResponse {
     ([(CONTENT_TYPE, "application/json")], text)
 }
 
