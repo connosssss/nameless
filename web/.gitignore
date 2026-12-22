@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Made by setup.mjs
+src/wasm
+public/pdfjs
+public/tesseract
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

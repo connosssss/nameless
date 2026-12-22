@@ -1,4 +1,5 @@
 /target
+.wrangler/
 
 # Local secrets
 .env

@@ -1,14 +1,14 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
+use notebook_core::{chunk, plain};
+use serde_wasm_bindgen::{from_value, to_value};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+pub fn chunk_sections(sections: JsValue) -> Result<JsValue, JsError> {
+    let sections: Vec<Vec<chunk::Piece>> = from_value(sections)?;
+    Ok(to_value(&chunk::chunk(&sections))?)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
+#[wasm_bindgen]
+pub fn read_plain(text: &str) -> Result<JsValue, JsError> {
+    Ok(to_value(&plain(text))?)
 }
