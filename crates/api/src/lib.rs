@@ -1,4 +1,5 @@
 mod auth;
+mod chunks;
 mod courses;
 mod db;
 mod error;
@@ -30,6 +31,11 @@ fn router(env: Env) -> Router {
         )
         .route("/api/sources/{id}/file", get(sources::view))
         .route("/api/sources/{id}/uploaded", post(sources::uploaded))
+        .route(
+            "/api/sources/{id}/text",
+            get(chunks::read).put(chunks::save),
+        )
+        .route("/api/sources/{id}/finish", post(chunks::finish))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
         .with_state(env)

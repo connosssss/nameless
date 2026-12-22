@@ -13,6 +13,19 @@ use crate::{
 };
 
 const KINDS: [&str; 4] = ["general", "reading", "notes", "exam_example"];
+const MIMES: [&str; 11] = [
+    "application/pdf",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-excel",
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "text/plain",
+    "text/markdown",
+    "text/csv",
+];
 const MAX_BYTES: i64 = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES: i64 = 9_700_000_000;
 const PURGE_BATCH: i64 = 40;
@@ -89,8 +102,8 @@ pub async fn register(
     Json(new): Json<NewSource>,
 ) -> Result<(StatusCode, Json<Upload>), ApiError> {
     let title = clean(Some(new.title))?.ok_or(ApiError::Invalid("A file needs a title"))?;
-    if new.mime != "application/pdf" {
-        return Err(ApiError::Invalid("Only PDF files work for now"));
+    if !MIMES.contains(&new.mime.as_str()) {
+        return Err(ApiError::Invalid("That type of file doesn't work yet"));
     }
     if new.bytes < 1 {
         return Err(ApiError::Invalid("That file is empty"));
@@ -232,14 +245,14 @@ pub async fn purge_deleted(env: &Env) -> Result<(), ApiError> {
     Ok(())
 }
 
-struct StoredSource {
-    id: Uuid,
+pub struct StoredSource {
+    pub id: Uuid,
     storage_key: String,
     bytes: i64,
-    status: String,
+    pub status: String,
 }
 
-async fn own_course(db: &Client, user: &User, id: &str) -> Result<Uuid, ApiError> {
+pub async fn own_course(db: &Client, user: &User, id: &str) -> Result<Uuid, ApiError> {
     let id = Uuid::parse_str(id).map_err(|_| ApiError::NotFound)?;
     db.query_opt(
         "select id from courses where id = $1 and owner_id = $2",
@@ -250,7 +263,7 @@ async fn own_course(db: &Client, user: &User, id: &str) -> Result<Uuid, ApiError
     .ok_or(ApiError::NotFound)
 }
 
-async fn own_source(db: &Client, user: &User, id: &str) -> Result<StoredSource, ApiError> {
+pub async fn own_source(db: &Client, user: &User, id: &str) -> Result<StoredSource, ApiError> {
     let id = Uuid::parse_str(id).map_err(|_| ApiError::NotFound)?;
     let row = db
         .query_opt(

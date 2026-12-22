@@ -11,4 +11,4 @@ crons = ["0 * * * *"]
 # Before deploying, set the id from `wrangler hyperdrive create`
 [[hyperdrive]]
 binding = "DB"
-id = "00000000000000000000000000000000"
+id = "b29c4ddfe1bc4594b7f609d4ee42364d"
