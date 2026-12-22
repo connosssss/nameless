@@ -1,7 +1,11 @@
 import type { ComponentProps, ReactNode } from 'react'
 
-export function Card({ children }: { children: ReactNode }) {
-  return <main className="mx-auto mt-[10vh] grid max-w-sm gap-4 px-4 pb-8">{children}</main>
+export function Card({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
+  return (
+    <main className={`mx-auto mt-[10vh] grid gap-4 px-4 pb-8 ${wide ? 'max-w-2xl' : 'max-w-sm'}`}>
+      {children}
+    </main>
+  )
 }
 
 export function Title({ children }: { children: ReactNode }) {

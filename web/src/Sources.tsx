@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
+import { accept, fileMime, fileTitle } from './files';
 import { Button, ErrorMessage, Field, Select, Title } from './ui';
 
 type Source = {
@@ -50,18 +51,26 @@ export function Sources({ courseId }: { courseId: string }) {
           <Title>Files</Title>
           <ul className="grid gap-2">
             {sources.map((source) => (
-              <SourceItem key={source.id} source={source} onDeleted={refresh} />
+              <SourceItem key={source.id} courseId={courseId} source={source} onDeleted={refresh} />
             ))}
           </ul>
         </>
       )}
       <Title>Add Files</Title>
-      <UploadForm courseId={courseId} onUploaded={refresh} />
+      <UploadForm courseId={courseId} onFailed={refresh} />
     </>
   );
 }
 
-function SourceItem({ source, onDeleted }: { source: Source; onDeleted: () => Promise<void> }) {
+function SourceItem({
+  courseId,
+  source,
+  onDeleted,
+}: {
+  courseId: string;
+  source: Source;
+  onDeleted: () => Promise<void>;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState(source.kind);
@@ -131,7 +140,15 @@ function SourceItem({ source, onDeleted }: { source: Source; onDeleted: () => Pr
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <div className="flex gap-2">
         {source.status !== 'uploading' && (
-          <Button variant="secondary" onClick={open}>Open</Button>
+          <>
+            <Button variant="secondary" onClick={open}>Open</Button>
+            <Button
+              variant="secondary"
+              onClick={() => (window.location.hash = `#/courses/${courseId}/files/${source.id}`)}
+            >
+              {source.status === 'ready' ? 'Text' : 'Finish'}
+            </Button>
+          </>
         )}
         <Button variant="secondary" disabled={busy} onClick={remove}>Delete</Button>
       </div>
@@ -139,18 +156,18 @@ function SourceItem({ source, onDeleted }: { source: Source; onDeleted: () => Pr
   );
 }
 
-function UploadForm({ courseId, onUploaded }: { courseId: string; onUploaded: () => Promise<void> }) {
+function UploadForm({ courseId, onFailed }: { courseId: string; onFailed: () => Promise<void> }) {
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const file = data.get('file') as File;
+    const file = new FormData(form).get('file') as File;
     setError('');
 
     try {
+      const mime = fileMime(file.name);
       if (file.size > maxBytes) throw new Error('Files can be up to 100 MB');
       setProgress('Checking the file…');
 
@@ -158,32 +175,28 @@ function UploadForm({ courseId, onUploaded }: { courseId: string; onUploaded: ()
         `/api/courses/${courseId}/sources`,
         'POST',
         {
-          title: file.name.replace(/\.pdf$/i, '').slice(0, 200),
-          mime: file.type,
+          title: fileTitle(file.name),
+          mime,
           bytes: file.size,
           sha256: await hash(file),
         },
       );
 
-      await upload(uploadUrl, file, (percent) => setProgress(`Uploading… ${percent}%`));
+      await upload(uploadUrl, file, mime, (percent) => setProgress(`Uploading… ${percent}%`));
       await api(`/api/sources/${id}/uploaded`, 'POST');
-      form.reset();
+      if (form.isConnected) window.location.hash = `#/courses/${courseId}/files/${id}`;
+      return;
     } catch (e) {
       setError(errorText(e));
     }
 
-    try {
-      await onUploaded();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setProgress('');
-    }
+    await onFailed().catch(() => {});
+    setProgress('');
   }
 
   return (
     <form className="grid gap-4" onSubmit={submit}>
-      <Field label="PDF file" name="file" type="file" accept="application/pdf" required />
+      <Field label="File" name="file" type="file" accept={accept} required />
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" disabled={progress !== ''}>{progress || 'Add file'}</Button>
     </form>
@@ -195,7 +208,7 @@ async function hash(file: File) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function upload(url: string, file: File, onProgress: (percent: number) => void) {
+function upload(url: string, file: File, mime: string, onProgress: (percent: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
     const fail = () => reject(new Error("The upload didn't finish. Choose the file again to retry"));
@@ -204,7 +217,7 @@ function upload(url: string, file: File, onProgress: (percent: number) => void) 
     request.onload = () => (request.status === 200 ? resolve() : fail());
     request.onerror = fail;
     request.open('PUT', url);
-    request.setRequestHeader('Content-Type', file.type);
+    request.setRequestHeader('Content-Type', mime);
     request.send(file);
   });
 }
@@ -218,5 +231,5 @@ function formatSize(bytes: number) {
 function statusText({ status, error }: Source) {
   if (status === 'uploading') return 'Upload not finished, choose the file again';
   if (status === 'failed') return `${error} · Choose the file again to retry`;
-  return status === 'ready' ? 'Ready' : 'Uploaded';
+  return status === 'ready' ? 'Searchable' : 'Not finished, press Finish';
 }
