@@ -217,6 +217,6 @@ function formatSize(bytes: number) {
 
 function statusText({ status, error }: Source) {
   if (status === 'uploading') return 'Upload not finished, choose the file again';
-  if (status === 'failed') return error;
+  if (status === 'failed') return `${error} · Choose the file again to retry`;
   return status === 'ready' ? 'Ready' : 'Uploaded';
 }

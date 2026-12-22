@@ -14,7 +14,7 @@ impl FromRequestParts<Env> for Db {
     }
 }
 
-async fn connect(env: &Env) -> Result<Client, ApiError> {
+pub async fn connect(env: &Env) -> Result<Client, ApiError> {
     let hyperdrive = env.hyperdrive("DB")?;
 
     let (client, connection) = Config::new()

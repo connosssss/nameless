@@ -44,6 +44,13 @@ async fn fetch(
     Ok(router(env).call(req).await?)
 }
 
+#[event(scheduled)]
+async fn scheduled(_event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
+    if let Err(e) = sources::purge_deleted(&env).await {
+        console_error!("purging deleted files failed: {e:?}");
+    }
+}
+
 async fn me(user: User) -> Json<User> {
     Json(user)
 }

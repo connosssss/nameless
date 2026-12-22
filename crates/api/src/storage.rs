@@ -19,6 +19,12 @@ impl FromRequestParts<Env> for Storage {
     type Rejection = ApiError;
 
     async fn from_request_parts(_: &mut Parts, env: &Env) -> Result<Self, ApiError> {
+        Self::from_env(env)
+    }
+}
+
+impl Storage {
+    pub fn from_env(env: &Env) -> Result<Self, ApiError> {
         let var = |name: &str| env.var(name).map(|value| value.to_string());
         Ok(Self {
             endpoint: var("R2_ENDPOINT")?.trim_end_matches('/').to_string(),
@@ -28,9 +34,7 @@ impl FromRequestParts<Env> for Storage {
             secret_key: var("R2_SECRET_ACCESS_KEY")?,
         })
     }
-}
 
-impl Storage {
     pub fn upload_link(&self, key: &str, mime: &str, bytes: i64) -> String {
         let bytes = bytes.to_string();
         let headers = [("content-length", bytes.as_str()), ("content-type", mime)];

@@ -2,12 +2,20 @@ use axum::{extract::Path, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
 use tokio_postgres::{Client, Row};
 use uuid::Uuid;
+use worker::Env;
 
-use crate::{auth::User, courses::clean, db::Db, error::ApiError, storage::Storage};
+use crate::{
+    auth::User,
+    courses::clean,
+    db::{connect, Db},
+    error::ApiError,
+    storage::Storage,
+};
 
 const KINDS: [&str; 4] = ["general", "reading", "notes", "exam_example"];
 const MAX_BYTES: i64 = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES: i64 = 9_700_000_000;
+const PURGE_BATCH: i64 = 40;
 
 #[derive(Serialize)]
 pub struct Source {
@@ -103,11 +111,14 @@ pub async fn register(
             "insert into sources (course_id, title, storage_key, mime, bytes, sha256)
              values ($1, $2, 'sources/' || gen_random_uuid(), $3, $4, $5)
              on conflict (course_id, sha256) do update
-               set title = excluded.title, mime = excluded.mime
-               where sources.status = 'uploading' and sources.bytes = excluded.bytes
+               set title = excluded.title, mime = excluded.mime,
+                   status = 'uploading', error = null, page_count = null
+               where sources.status in ('uploading', 'failed')
+                 and sources.bytes = excluded.bytes
              returning id, storage_key,
                (select coalesce(sum(bytes), 0)::bigint from sources
-                where (course_id, sha256) <> ($1, $5)) as other_bytes",
+                where (course_id, sha256) <> ($1, $5))
+               + (select coalesce(sum(bytes), 0)::bigint from deleted_files) as other_bytes",
             &[&course_id, &title, &new.mime, &new.bytes, &new.sha256],
         )
         .await?
@@ -115,7 +126,7 @@ pub async fn register(
 
     if row.get::<_, i64>("other_bytes") + new.bytes > MAX_TOTAL_BYTES {
         tx.rollback().await?;
-        return Err(ApiError::Conflict("Storage is full. Delete some files to make room"));
+        return Err(ApiError::Conflict("Storage is full. Deleting files makes room within about two hours"));
     }
     tx.commit().await?;
 
@@ -190,10 +201,35 @@ pub async fn delete(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     let source = own_source(&db, &user, &id).await?;
-    storage.delete(&source.storage_key).await?;
-    db.execute("delete from sources where id = $1", &[&source.id])
-        .await?;
+    db.execute(
+        "with gone as (delete from sources where id = $1 returning storage_key, bytes)
+         insert into deleted_files (storage_key, bytes) select storage_key, bytes from gone",
+        &[&source.id],
+    )
+    .await?;
+    storage.delete(&source.storage_key).await.ok();
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn purge_deleted(env: &Env) -> Result<(), ApiError> {
+    let db = connect(env).await?;
+    let storage = Storage::from_env(env)?;
+    let rows = db
+        .query(
+            "select storage_key from deleted_files
+             where delete_after < now() order by delete_after limit $1",
+            &[&PURGE_BATCH],
+        )
+        .await?;
+
+    for row in rows {
+        let key: String = row.get("storage_key");
+        if storage.delete(&key).await.is_ok() {
+            db.execute("delete from deleted_files where storage_key = $1", &[&key])
+                .await?;
+        }
+    }
+    Ok(())
 }
 
 struct StoredSource {
