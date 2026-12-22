@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
 import { accept, fileMime, fileTitle } from './files';
+import { Search } from './Search';
 import { Button, ErrorMessage, Field, Select, Title } from './ui';
 
 type Source = {
@@ -48,6 +49,7 @@ export function Sources({ courseId }: { courseId: string }) {
     <>
       {sources.length > 0 && (
         <>
+          <Search courseId={courseId} />
           <Title>Files</Title>
           <ul className="grid gap-2">
             {sources.map((source) => (

@@ -37,6 +37,7 @@ fn router(env: Env) -> Router {
             get(chunks::read).put(chunks::save),
         )
         .route("/api/sources/{id}/finish", post(chunks::finish))
+        .route("/api/courses/{id}/search", get(chunks::search))
         .route("/api/read-image", post(gemini::read_image))
         .route("/api/health", get(health))
         .route("/api/me", get(me))

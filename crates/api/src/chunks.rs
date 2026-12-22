@@ -1,5 +1,5 @@
 use axum::{
-    extract::Path,
+    extract::{Path, Query},
     http::{header::CONTENT_TYPE, StatusCode},
     response::IntoResponse,
     Json,
@@ -10,14 +10,22 @@ use crate::{
     auth::User,
     db::Db,
     error::ApiError,
-    sources::own_source,
+    sources::{own_course, own_source},
 };
+
+const RESULTS: i64 = 20;
+const CANDIDATES: i64 = 2000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Finished {
     page_count: i32,
     chunk_count: i64,
+}
+
+#[derive(Deserialize)]
+pub struct Search {
+    q: String,
 }
 
 fn json(text: String) -> impl IntoResponse {
@@ -115,4 +123,82 @@ pub async fn finish(
         return Err(ApiError::Conflict("Some of the text wasn't saved. Reload to try again"));
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn search(
+    user: User,
+    Db(db): Db,
+    Path(course_id): Path<String>,
+    Query(Search { q }): Query<Search>,
+) -> Result<impl IntoResponse, ApiError> {
+    let course_id = own_course(&db, &user, &course_id).await?;
+    let q = q.replace('\0', "");
+    if q.chars().count() > 200 {
+        return Err(ApiError::Invalid("Use 200 characters or fewer"));
+    }
+
+    let row = db
+        .query_one(
+            r#"with typed as (select websearch_to_tsquery('english', $2) as words),
+               started as (
+                 select words, case when words::text like '%''' then (words::text || ':*')::tsquery
+                                    else words end as every_word
+                 from typed
+               ),
+               q as materialized (
+                 select words, every_word, case when every_word::text like '%!%' then every_word
+                        else replace(every_word::text, ' & ', ' | ')::tsquery end as any_word
+                 from started
+               ),
+               pages as not materialized (
+                 select s.id, s.title, s.mime, c.page, c.ord, c.heading, c.content, c.search
+                 from chunks c join sources s on s.id = c.source_id
+                 where s.course_id = $1
+               ),
+               exact as materialized (
+                 select *, 1 as step, (select words from q) as query,
+                        ts_rank(search, (select words from q)) as rank
+                 from (select * from pages where search @@ (select words from q) limit $4) found
+                 order by rank desc, id, page, ord limit $3
+               ),
+               started_word as materialized (
+                 select *, 2 as step, (select every_word from q) as query,
+                        ts_rank(search, (select every_word from q)) as rank
+                 from (
+                   select * from pages
+                   where (select count(*) from exact) < $3
+                     and search @@ (select every_word from q)
+                     and not search @@ (select words from q)
+                   limit $4
+                 ) found
+                 order by rank desc, id, page, ord limit $3
+               ),
+               some_words as (
+                 select *, 3 as step, (select any_word from q) as query,
+                        ts_rank(search, (select any_word from q)) as rank
+                 from (
+                   select * from pages
+                   where not exists (select 1 from exact)
+                     and not exists (select 1 from started_word)
+                     and search @@ (select any_word from q)
+                   limit $4
+                 ) found
+                 order by rank desc, id, page, ord limit $3
+               ),
+               hits as (
+                 select * from exact union all select * from started_word
+                 union all select * from some_words
+                 order by step, rank desc, id, page, ord limit $3
+               )
+               select coalesce(json_agg(json_build_object(
+                 'id', id, 'title', title, 'mime', mime, 'page', page, 'ord', ord, 'heading', heading,
+                 'snippet', ts_headline('english', content, query,
+                   'MaxFragments=2, MaxWords=24, MinWords=10, FragmentDelimiter=" … ", StartSel='
+                   || chr(2) || ', StopSel=' || chr(3))
+               ) order by step, rank desc, id, page, ord), '[]')::text
+               from hits"#,
+            &[&course_id, &q, &RESULTS, &CANDIDATES],
+        )
+        .await?;
+    Ok(json(row.get(0)))
 }
