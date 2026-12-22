@@ -1,0 +1,237 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { api, errorText } from './api';
+import { accept, fileMime, fileTitle } from './files';
+import { Search } from './Search';
+import { Button, ErrorMessage, Field, Select, Title } from './ui';
+
+type Source = {
+  id: string;
+  kind: string;
+  title: string;
+  bytes: number;
+  status: 'uploading' | 'processing' | 'ready' | 'failed';
+  error: string | null;
+};
+
+const kinds: Record<string, string> = {
+  general: 'General',
+  reading: 'Reading or slides',
+  notes: 'Notes',
+  exam_example: 'Example exam',
+};
+
+const maxBytes = 100 * 1024 * 1024;
+
+export function Sources({ courseId }: { courseId: string }) {
+  const [sources, setSources] = useState<Source[]>();
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let ignore = false;
+    api<Source[]>(`/api/courses/${courseId}/sources`).then(
+      (sources) => !ignore && setSources(sources),
+      (e) => !ignore && setError(errorText(e)),
+    );
+
+    return () => {
+      ignore = true;
+    };
+  }, [courseId]);
+
+  async function refresh() {
+    setSources(await api<Source[]>(`/api/courses/${courseId}/sources`));
+  }
+
+  if (error) return <ErrorMessage>{error}</ErrorMessage>;
+  if (!sources) return <p>Loading files…</p>;
+
+  return (
+    <>
+      {sources.length > 0 && (
+        <>
+          <Search courseId={courseId} />
+          <Title>Files</Title>
+          <ul className="grid gap-2">
+            {sources.map((source) => (
+              <SourceItem key={source.id} courseId={courseId} source={source} onDeleted={refresh} />
+            ))}
+          </ul>
+        </>
+      )}
+      <Title>Add Files</Title>
+      <UploadForm courseId={courseId} onFailed={refresh} />
+    </>
+  );
+}
+
+function SourceItem({
+  courseId,
+  source,
+  onDeleted,
+}: {
+  courseId: string;
+  source: Source;
+  onDeleted: () => Promise<void>;
+}) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState(source.kind);
+
+  async function changeKind(next: string) {
+    setKind(next);
+    setBusy(true);
+    setError('');
+
+    try {
+      await api(`/api/sources/${source.id}`, 'PATCH', { kind: next });
+    } catch (e) {
+      setKind(kind);
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function open() {
+    const tab = window.open('', '_blank');
+    setError('');
+
+    try {
+      const { url } = await api<{ url: string }>(`/api/sources/${source.id}/file`);
+      if (!tab) throw new Error('Allow pop-ups for this site to open files');
+      tab.opener = null;
+      tab.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setError(errorText(e));
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Delete ${source.title}? This can't be undone.`)) return;
+    setBusy(true);
+    setError('');
+
+    try {
+      await api(`/api/sources/${source.id}`, 'DELETE');
+      await onDeleted();
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="grid gap-2 rounded-md border border-line px-3 py-2.5">
+      <div>
+        <span className="block wrap-anywhere text-heading">{source.title}</span>
+        <span className="block">
+          {formatSize(source.bytes)} · {statusText(source)}
+        </span>
+      </div>
+      <Select
+        label="Type (optional)"
+        value={kind}
+        disabled={busy}
+        onChange={(e) => void changeKind(e.target.value)}
+      >
+        {Object.entries(kinds).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </Select>
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <div className="flex gap-2">
+        {source.status !== 'uploading' && (
+          <>
+            <Button variant="secondary" onClick={open}>Open</Button>
+            <Button
+              variant="secondary"
+              onClick={() => (window.location.hash = `#/courses/${courseId}/files/${source.id}`)}
+            >
+              {source.status === 'ready' ? 'Text' : 'Finish'}
+            </Button>
+          </>
+        )}
+        <Button variant="secondary" disabled={busy} onClick={remove}>Delete</Button>
+      </div>
+    </li>
+  );
+}
+
+function UploadForm({ courseId, onFailed }: { courseId: string; onFailed: () => Promise<void> }) {
+  const [error, setError] = useState('');
+  const [progress, setProgress] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get('file') as File;
+    setError('');
+
+    try {
+      const mime = fileMime(file.name);
+      if (file.size > maxBytes) throw new Error('Files can be up to 100 MB');
+      setProgress('Checking the file…');
+
+      const { id, uploadUrl } = await api<{ id: string; uploadUrl: string }>(
+        `/api/courses/${courseId}/sources`,
+        'POST',
+        {
+          title: fileTitle(file.name),
+          mime,
+          bytes: file.size,
+          sha256: await hash(file),
+        },
+      );
+
+      await upload(uploadUrl, file, mime, (percent) => setProgress(`Uploading… ${percent}%`));
+      await api(`/api/sources/${id}/uploaded`, 'POST');
+      if (form.isConnected) window.location.hash = `#/courses/${courseId}/files/${id}`;
+      return;
+    } catch (e) {
+      setError(errorText(e));
+    }
+
+    await onFailed().catch(() => {});
+    setProgress('');
+  }
+
+  return (
+    <form className="grid gap-4" onSubmit={submit}>
+      <Field label="File" name="file" type="file" accept={accept} required />
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Button type="submit" disabled={progress !== ''}>{progress || 'Add file'}</Button>
+    </form>
+  );
+}
+
+async function hash(file: File) {
+  const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function upload(url: string, file: File, mime: string, onProgress: (percent: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const fail = () => reject(new Error("The upload didn't finish. Choose the file again to retry"));
+
+    request.upload.onprogress = (e) => onProgress(Math.floor((e.loaded / e.total) * 100));
+    request.onload = () => (request.status === 200 ? resolve() : fail());
+    request.onerror = fail;
+    request.open('PUT', url);
+    request.setRequestHeader('Content-Type', mime);
+    request.send(file);
+  });
+}
+
+function formatSize(bytes: number) {
+  return bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function statusText({ status, error }: Source) {
+  if (status === 'uploading') return 'Upload not finished, choose the file again';
+  if (status === 'failed') return `${error} · Choose the file again to retry`;
+  return status === 'ready' ? 'Searchable' : 'Not finished, press Finish';
+}

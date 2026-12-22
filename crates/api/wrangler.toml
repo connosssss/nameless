@@ -4,3 +4,14 @@ compatibility_date = "2026-12-20"
 
 [build]
 command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"
+
+[vars]
+LLM_MODEL = "gemini-flash-lite-latest"
+
+[triggers]
+crons = ["0 * * * *"]
+
+# Before deploying, set the id from `wrangler hyperdrive create`
+[[hyperdrive]]
+binding = "DB"
+id = "b29c4ddfe1bc4594b7f609d4ee42364d"
