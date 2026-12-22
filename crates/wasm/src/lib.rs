@@ -1,4 +1,4 @@
-use notebook_core::{chunk, office, pdf, plain};
+use notebook_core::{chunk, office, pdf, plain, sheet};
 use serde_wasm_bindgen::{from_value, to_value};
 use wasm_bindgen::prelude::*;
 
@@ -16,6 +16,11 @@ pub fn read_docx(bytes: &[u8]) -> Result<JsValue, JsError> {
 #[wasm_bindgen]
 pub fn read_pptx(bytes: &[u8]) -> Result<JsValue, JsError> {
     Ok(to_value(&office::pptx(bytes).map_err(|e| JsError::new(&e))?)?)
+}
+
+#[wasm_bindgen]
+pub fn read_sheet(bytes: &[u8]) -> Result<JsValue, JsError> {
+    Ok(to_value(&sheet::read(bytes).map_err(|e| JsError::new(&e))?)?)
 }
 
 #[wasm_bindgen]

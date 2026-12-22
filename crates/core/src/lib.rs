@@ -2,6 +2,7 @@ pub mod chunk;
 mod join;
 pub mod office;
 pub mod pdf;
+pub mod sheet;
 #[cfg(test)]
 mod tests;
 

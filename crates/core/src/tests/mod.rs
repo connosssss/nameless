@@ -3,6 +3,7 @@ mod chunk;
 mod join;
 mod office;
 mod pdf;
+mod sheet;
 
 use std::io::{Cursor, Write};
 
