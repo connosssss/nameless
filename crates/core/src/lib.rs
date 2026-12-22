@@ -1,5 +1,7 @@
 pub mod chunk;
 mod join;
+pub mod office;
+pub mod pdf;
 #[cfg(test)]
 mod tests;
 
@@ -48,4 +50,34 @@ fn heading(line: &str) -> Option<Block> {
         level: level as u8,
         text: text.to_string(),
     })
+}
+
+fn drop_repeated_headings(sections: &mut [Section]) {
+    let mut current: Vec<(u8, String)> = Vec::new();
+    for section in sections {
+        let mut first = true;
+        section.blocks.retain(|block| {
+            let starts_section = std::mem::take(&mut first);
+            let Block::Heading { level, text } = block else { return true };
+            let heading = (*level, heading_key(text));
+            let repeated = current.last() == Some(&heading)
+                || (starts_section && current.contains(&heading));
+            if !repeated {
+                current.retain(|(other, _)| other < level);
+                current.push(heading);
+            }
+            !repeated
+        });
+    }
+}
+
+fn heading_key(text: &str) -> String {
+    let text = text.to_lowercase();
+    let text = text.trim();
+    ["(cont.)", "(cont)", "(cont'd)", "(cont’d)", "(continued)"]
+        .iter()
+        .find_map(|ending| text.strip_suffix(ending))
+        .unwrap_or(text)
+        .trim()
+        .to_string()
 }
