@@ -2,7 +2,9 @@ use axum::{body::Bytes, extract::State, Json};
 use base64::{prelude::BASE64_STANDARD, Engine};
 use serde::Serialize;
 use serde_json::{json, Value};
-use worker::{send::SendFuture, Env, Fetch, Headers, Method, Request, RequestInit};
+use worker::{
+    send::SendFuture, Body, Env, Fetch, Headers, HttpResponse, Method, Request, RequestInit, Response,
+};
 
 use crate::{auth::User, error::ApiError};
 
@@ -84,9 +86,6 @@ pub(crate) fn split_texts(reply: &str, count: usize) -> Option<Vec<String>> {
 }
 
 async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
-    let key = env.var("GEMINI_API_KEY")?.to_string();
-    let model = env.var("LLM_MODEL")?.to_string();
-
     let instructions = match images.len() {
         1 => INSTRUCTIONS.to_string(),
         _ => format!("{INSTRUCTIONS}{SEVERAL}"),
@@ -105,30 +104,7 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
         body.push_str(piece);
     }
 
-    let headers = Headers::new();
-    headers.set("content-type", "application/json")?;
-    headers.set("x-goog-api-key", &key)?;
-    let mut init = RequestInit::new();
-    init.with_method(Method::Post)
-        .with_headers(headers)
-        .with_body(Some(body.into()));
-
-    let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
-    let mut response = Fetch::Request(Request::new_with_init(&url, &init)?).send().await?;
-    let status = response.status_code();
-    let reply = response.text().await?;
-
-    match status {
-        200 => {}
-        429 if reply.contains("PerDay") => return Err(ApiError::LimitReached),
-        429 => return Err(ApiError::Busy(retry_seconds(&reply))),
-        500 | 502 | 503 | 504 => return Err(ApiError::Busy(BUSY_SECONDS)),
-        _ => {
-            worker::console_error!("The LLM answered {status}: {reply}");
-            return Err(ApiError::Internal);
-        }
-    }
-
+    let reply = call(env, "generateContent", body).await?.text().await?;
     let reply: Value = serde_json::from_str(&reply).map_err(|e| {
         worker::console_error!("The LLM's reply was not JSON: {e}");
         ApiError::Internal
@@ -150,6 +126,44 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
         return Err(ApiError::Conflict("The LLM sent back no text"));
     }
     Ok(text)
+}
+
+pub async fn stream(env: &Env, body: String) -> Result<Body, ApiError> {
+    let response = call(env, "streamGenerateContent?alt=sse", body).await?;
+    Ok(HttpResponse::try_from(response)?.into_body())
+}
+
+async fn call(env: &Env, method: &str, body: String) -> Result<Response, ApiError> {
+    let key = env.var("GEMINI_API_KEY")?.to_string();
+    let model = env.var("LLM_MODEL")?.to_string();
+
+    let headers = Headers::new();
+    headers.set("content-type", "application/json")?;
+    headers.set("x-goog-api-key", &key)?;
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post)
+        .with_headers(headers)
+        .with_body(Some(body.into()));
+
+    let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:{method}");
+    let mut response = Fetch::Request(Request::new_with_init(&url, &init)?).send().await?;
+    match response.status_code() {
+        200 => Ok(response),
+        status => Err(refusal(status, &response.text().await?)),
+    }
+}
+
+pub(crate) fn refusal(status: u16, reply: &str) -> ApiError {
+    match status {
+        402 | 429 if reply.contains("credits are depleted") => ApiError::OutOfCredits,
+        429 if reply.contains("PerDay") => ApiError::LimitReached,
+        429 => ApiError::Busy(retry_seconds(reply)),
+        500 | 502 | 503 | 504 => ApiError::Busy(BUSY_SECONDS),
+        _ => {
+            worker::console_error!("The LLM answered {status}: {reply}");
+            ApiError::Internal
+        }
+    }
 }
 
 fn retry_seconds(reply: &str) -> u32 {
