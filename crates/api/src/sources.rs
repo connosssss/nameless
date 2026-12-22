@@ -5,8 +5,9 @@ use uuid::Uuid;
 
 use crate::{auth::User, courses::clean, db::Db, error::ApiError, storage::Storage};
 
-const KINDS: [&str; 4] = ["notes", "slides", "textbook", "exam_example"];
+const KINDS: [&str; 4] = ["general", "reading", "notes", "exam_example"];
 const MAX_BYTES: i64 = 100 * 1024 * 1024;
+const MAX_TOTAL_BYTES: i64 = 9_700_000_000;
 
 #[derive(Serialize)]
 pub struct Source {
@@ -33,11 +34,15 @@ impl From<Row> for Source {
 
 #[derive(Deserialize)]
 pub struct NewSource {
-    kind: String,
     title: String,
     mime: String,
     bytes: i64,
     sha256: String,
+}
+
+#[derive(Deserialize)]
+pub struct SourceChange {
+    kind: String,
 }
 
 #[derive(Serialize)]
@@ -70,17 +75,12 @@ pub async fn list(
 
 pub async fn register(
     user: User,
-    Db(db): Db,
+    Db(mut db): Db,
     storage: Storage,
     Path(course_id): Path<String>,
     Json(new): Json<NewSource>,
 ) -> Result<(StatusCode, Json<Upload>), ApiError> {
-    
     let title = clean(Some(new.title))?.ok_or(ApiError::Invalid("A file needs a title"))?;
-    
-    if !KINDS.contains(&new.kind.as_str()) {
-        return Err(ApiError::Invalid("Choose what kind of file this is"));
-    }
     if new.mime != "application/pdf" {
         return Err(ApiError::Invalid("Only PDF files work for now"));
     }
@@ -90,21 +90,34 @@ pub async fn register(
     if new.bytes > MAX_BYTES {
         return Err(ApiError::Invalid("Files can be up to 100 MB"));
     }
+    if new.sha256.len() != 64 || !new.sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return Err(ApiError::Invalid("The file's hash is not valid"));
+    }
 
     let course_id = own_course(&db, &user, &course_id).await?;
-    let row = db
+    let tx = db.transaction().await?;
+    tx.batch_execute("lock table sources in share row exclusive mode").await?;
+    
+    let row = tx
         .query_opt(
-            "insert into sources (course_id, kind, title, storage_key, mime, bytes, sha256)
-             values ($1, $2, $3, 'sources/' || gen_random_uuid(), $4, $5, $6)
+            "insert into sources (course_id, title, storage_key, mime, bytes, sha256)
+             values ($1, $2, 'sources/' || gen_random_uuid(), $3, $4, $5)
              on conflict (course_id, sha256) do update
-               set kind = excluded.kind, title = excluded.title,
-                   mime = excluded.mime, bytes = excluded.bytes
-               where sources.status = 'uploading'
-             returning id, storage_key",
-            &[&course_id, &new.kind, &title, &new.mime, &new.bytes, &new.sha256],
+               set title = excluded.title, mime = excluded.mime
+               where sources.status = 'uploading' and sources.bytes = excluded.bytes
+             returning id, storage_key,
+               (select coalesce(sum(bytes), 0)::bigint from sources
+                where (course_id, sha256) <> ($1, $5)) as other_bytes",
+            &[&course_id, &title, &new.mime, &new.bytes, &new.sha256],
         )
         .await?
         .ok_or(ApiError::Conflict("This file is already in the course"))?;
+
+    if row.get::<_, i64>("other_bytes") + new.bytes > MAX_TOTAL_BYTES {
+        tx.rollback().await?;
+        return Err(ApiError::Conflict("Storage is full. Delete some files to make room"));
+    }
+    tx.commit().await?;
 
     let upload = Upload {
         id: row.get("id"),
@@ -148,6 +161,26 @@ pub async fn view(
     Ok(Json(Link {
         url: storage.view_link(&source.storage_key),
     }))
+}
+
+pub async fn update(
+    user: User,
+    Db(db): Db,
+    Path(id): Path<String>,
+    Json(change): Json<SourceChange>,
+) -> Result<StatusCode, ApiError> {
+    
+    if !KINDS.contains(&change.kind.as_str()) {
+        return Err(ApiError::Invalid("That isn't a file type"));
+    }
+
+    let source = own_source(&db, &user, &id).await?;
+    db.execute(
+        "update sources set kind = $2 where id = $1",
+        &[&source.id, &change.kind],
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete(
