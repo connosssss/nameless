@@ -734,9 +734,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "getrandom",
+ "hmac",
  "jsonwebtoken",
  "serde",
  "serde_json",
+ "sha2",
  "tokio-postgres",
  "tower-service",
  "uuid",

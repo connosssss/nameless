@@ -38,6 +38,18 @@ export function Field({ label, ...props }: ComponentProps<'input'> & { label: st
   )
 }
 
+export function Select({ label, ...props }: ComponentProps<'select'> & { label: string }) {
+  return (
+    <label className="grid gap-1">
+      {label}
+      <select
+        className="w-full rounded-md border border-line bg-page px-3 py-2.5 text-heading"
+        {...props}
+      />
+    </label>
+  )
+}
+
 export function ErrorMessage({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="text-danger">

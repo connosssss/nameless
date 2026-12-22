@@ -2,11 +2,13 @@ mod auth;
 mod courses;
 mod db;
 mod error;
+mod sources;
+mod storage;
 
 use auth::User;
 use axum::{
     http::StatusCode,
-    routing::{delete, get},
+    routing::{delete, get, post},
     Json, Router,
 };
 use db::Db;
@@ -18,6 +20,16 @@ fn router(env: Env) -> Router {
     Router::new()
         .route("/api/courses", get(courses::list).post(courses::create))
         .route("/api/courses/{id}", delete(courses::delete))
+        .route(
+            "/api/courses/{id}/sources",
+            get(sources::list).post(sources::register),
+        )
+        .route(
+            "/api/sources/{id}",
+            delete(sources::delete).patch(sources::update),
+        )
+        .route("/api/sources/{id}/file", get(sources::view))
+        .route("/api/sources/{id}/uploaded", post(sources::uploaded))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
         .with_state(env)

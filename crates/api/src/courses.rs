@@ -85,7 +85,7 @@ pub async fn delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn clean(text: Option<String>) -> Result<Option<String>, ApiError> {
+pub fn clean(text: Option<String>) -> Result<Option<String>, ApiError> {
     let Some(text) = text else { return Ok(None) };
     let text = text.trim();
     if text.chars().count() > 200 {
