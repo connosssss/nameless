@@ -1,6 +1,7 @@
 import { api, errorText } from './api';
 import {
   isRead,
+  isUnclear,
   savedSection,
   sectionPieces,
   waitingImage,
@@ -77,7 +78,10 @@ export class FileText {
         );
         this.show({ sections, saved: true });
       } else {
-        await this.read(saved.mime === docx ? new Map() : pages);
+        const kept = [...pages].map(
+          ([page, chunks]) => [page, savedSection(saved.mime, page, chunks)] as const,
+        );
+        await this.read(new Map(saved.mime === docx ? [] : kept));
       }
     });
   }
@@ -96,7 +100,7 @@ export class FileText {
     });
   }
 
-  askGemini(page: number, block?: number) {
+  askLlm(page: number, block?: number) {
     this.show({ saved: false });
     return this.run(async () => {
       const before = this.sections[page];
@@ -114,9 +118,9 @@ export class FileText {
         const { document, reader } = await this.open();
         const canvas = await document.picture(image.name);
         if (!canvas) throw new Error("This image couldn't be opened");
-        const result = await reader.askGemini(canvas);
+        const result = await reader.askLlm(canvas);
         if (!result.blocks.length && image.blocks.length) {
-          throw new Error('Gemini found no text, so the earlier text was kept');
+          throw new Error('The LLM found no text, so the earlier text was kept');
         }
         this.changeImage(page, index, { state: 'done', ...result });
       } catch (e) {
@@ -125,6 +129,72 @@ export class FileText {
         else this.changeSection(page, { ...before, note: errorText(e) });
       }
       await this.finish();
+    });
+  }
+
+  askLlmForUnclear() {
+    this.show({ saved: false });
+    return this.run(async () => {
+      const [{ document, reader }, { fitsTogether, jpeg, Unreadable }] = await Promise.all([
+        this.open(),
+        import('./images'),
+      ]);
+      const reopened = (block: Section['blocks'][number]) => isUnclear(block) && !block.name.includes('/');
+      if (this.sections.some(({ blocks }) => blocks.some(reopened))) {
+        const kept = this.sections
+          .map((section, index) => [index + 1, section] as const)
+          .filter(([, { blocks }]) => !blocks.some(reopened))
+          .filter(([, { blocks }]) => blocks.some((block) => block.kind === 'image' && block.by === 'llm'));
+        await this.read(new Map(kept));
+        this.show({ saved: false });
+      }
+
+      let group: { page: number; block: number; image: Blob }[] = [];
+      const send = async () => {
+        const sent = group;
+        group = [];
+        if (!sent.length) return;
+        try {
+          const texts = await reader.readTogether(sent.map(({ image }) => image));
+          sent.forEach(({ page, block }, index) =>
+            this.changeImage(page, block, { state: 'done', by: 'llm', blocks: texts[index] }),
+          );
+          this.save().catch(() => {});
+        } catch (e) {
+          if (!(e instanceof Unreadable)) throw e;
+          for (const { page, block } of sent) {
+            this.changeImage(page, block, { state: 'done', note: errorText(e) });
+          }
+        }
+      };
+
+      const unclear = this.sections.flatMap(({ blocks }, page) =>
+        blocks.flatMap((image, block) => (isUnclear(image) ? [{ page, block, name: image.name }] : [])),
+      );
+      for (const { page, block } of unclear) {
+        this.changeImage(page, block, { state: 'reading', note: undefined });
+      }
+      let stopped: unknown;
+      try {
+        for (const { page, block, name } of unclear) {
+          const canvas = await document.picture(name);
+          const image = canvas && (await jpeg(canvas).catch((e) => errorText(e)));
+          if (!image) continue;
+          if (typeof image === 'string') {
+            this.changeImage(page, block, { state: 'done', note: image });
+            continue;
+          }
+          if (!fitsTogether([...group.map(({ image }) => image), image])) await send();
+          group.push({ page, block, image });
+        }
+        await send();
+      } catch (e) {
+        this.signal.throwIfAborted();
+        stopped = e;
+      }
+      for (const { page, block } of unclear) this.changeImage(page, block, { state: 'done' });
+      await this.finish();
+      if (stopped) throw stopped;
     });
   }
 
@@ -180,17 +250,17 @@ export class FileText {
     return { document, reader: new ImageReader(this.signal) };
   }
 
-  private async read(kept: Map<number, SavedChunk[]>) {
+  private async read(kept: Map<number, Section>) {
     const { document, reader } = await this.open();
     this.signal.throwIfAborted();
 
     this.show({
       sections: document.sections.map((section, index) => {
-        const chunks = kept.get(index + 1);
-        const readImage =
-          section.blocks.some((block) => block.kind === 'image') ||
-          chunks?.some((chunk) => chunk.by !== 'file');
-        return chunks && readImage ? savedSection(this.mime, index + 1, chunks) : section;
+        const old = kept.get(index + 1);
+        const readImage = [section, old].some((side) =>
+          side?.blocks.some((block) => block.kind === 'image'),
+        );
+        return old && readImage ? old : section;
       }),
     });
     await this.save();

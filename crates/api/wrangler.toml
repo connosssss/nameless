@@ -6,7 +6,7 @@ compatibility_date = "2026-12-20"
 command = "cargo install -q \"worker-build@^0.9\" && worker-build --release"
 
 [vars]
-GEMINI_MODEL = "gemini-flash-lite-latest"
+LLM_MODEL = "gemini-flash-lite-latest"
 
 [triggers]
 crons = ["0 * * * *"]

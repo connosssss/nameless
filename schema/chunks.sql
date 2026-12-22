@@ -4,7 +4,7 @@ create table chunks (
   ord       int not null check (ord >= 0),
   heading   text,
   content   text not null check (btrim(content) <> ''),
-  read_by   text not null check (read_by in ('file', 'tesseract', 'rough', 'gemini')),
+  read_by   text not null check (read_by in ('file', 'tesseract', 'rough', 'llm')),
   search    tsvector not null generated always as (
               setweight(to_tsvector('english', coalesce(heading, '')), 'A')
               || to_tsvector('english', content)

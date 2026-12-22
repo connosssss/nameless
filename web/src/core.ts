@@ -2,7 +2,7 @@ export type TextBlock =
   | { kind: 'heading'; level: number; text: string; ord?: number }
   | { kind: 'text'; text: string; ord?: number };
 
-export type ReadBy = 'file' | 'tesseract' | 'rough' | 'gemini';
+export type ReadBy = 'file' | 'tesseract' | 'rough' | 'llm';
 export type Piece = { level?: number; text: string; by: ReadBy };
 export type Chunk = { heading?: string | null; content: string; by: ReadBy };
 

@@ -1,15 +1,16 @@
 import { createWorker, OEM, type Worker } from 'tesseract.js';
 import { apiFetch } from './auth';
 import { errorText } from './api';
-import { readPlain } from './core';
+import { readPlain, type TextBlock } from './core';
 import type { ImageBlock } from './blocks';
 
 type Result = Pick<ImageBlock, 'by' | 'blocks' | 'note'>;
 
 const maxImageBytes = 2_000_000;
+const maxImages = 10;
 const maxWaitSeconds = 65;
 
-class Unreadable extends Error {}
+export class Unreadable extends Error {}
 
 export class ImageReader {
   private tesseract?: Promise<Worker>;
@@ -22,14 +23,20 @@ export class ImageReader {
   }
 
   async read(image: HTMLCanvasElement, wholePage: boolean): Promise<Result> {
-    const seen = await this.recognize(image).catch(() => undefined);
+    const seen = await this.recognize(image).catch((e) => {
+      if (!wholePage) throw e;
+      return undefined;
+    });
     this.signal.throwIfAborted();
     if (seen?.clear) return { by: 'tesseract', blocks: await readPlain(seen.text) };
-    if (seen && !wholePage && seen.words < 3) return { by: 'tesseract', blocks: [] };
+    if (seen && !wholePage) {
+      if (seen.words < 3) return { by: 'tesseract', blocks: [] };
+      return { by: 'rough', blocks: await readPlain(seen.text) };
+    }
 
     try {
       if (this.limit) throw this.limit;
-      return await this.askGemini(image);
+      return await this.askLlm(image);
     } catch (e) {
       this.signal.throwIfAborted();
       if (!seen?.words && !(e instanceof Unreadable)) throw e;
@@ -37,19 +44,30 @@ export class ImageReader {
     }
   }
 
-  async askGemini(image: HTMLCanvasElement): Promise<Result> {
-    const body = await jpeg(image);
+  async askLlm(image: HTMLCanvasElement): Promise<Result> {
+    const [blocks] = await this.readTogether([await jpeg(image)]);
+    return { by: 'llm', blocks };
+  }
+
+  async readTogether(images: Blob[]): Promise<TextBlock[][]> {
+    const body = new Blob(
+      images.flatMap((image) => {
+        const size = new DataView(new ArrayBuffer(4));
+        size.setUint32(0, image.size);
+        return [size, image];
+      }),
+    );
 
     for (let attempt = 1; ; attempt++) {
       this.signal.throwIfAborted();
-      const response = await apiFetch('/api/read-image', {
+      const response = await apiFetch('/api/read-images', {
         method: 'POST',
-        headers: { 'Content-Type': 'image/jpeg' },
+        headers: { 'Content-Type': 'application/octet-stream' },
         body,
         signal: this.signal,
       });
       const reply = await response.json().catch(() => ({}));
-      if (response.ok) return { by: 'gemini', blocks: await readPlain(reply.text) };
+      if (response.ok) return Promise.all((reply.texts as string[]).map(readPlain));
 
       const message = reply.error || `The API answered ${response.status}`;
       const seconds = Number(response.headers.get('Retry-After'));
@@ -90,12 +108,17 @@ export class ImageReader {
   }
 }
 
-async function jpeg(canvas: HTMLCanvasElement) {
+export function fitsTogether(images: Blob[]) {
+  const bytes = images.reduce((sum, image) => sum + image.size, 0);
+  return images.length <= maxImages && bytes < maxImageBytes;
+}
+
+export async function jpeg(canvas: HTMLCanvasElement) {
   for (const quality of [0.85, 0.6, 0.35]) {
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', quality),
     );
     if (blob && blob.size < maxImageBytes) return blob;
   }
-  throw new Unreadable('This image is too detailed to send to Gemini');
+  throw new Unreadable('This image is too detailed to send to an LLM');
 }

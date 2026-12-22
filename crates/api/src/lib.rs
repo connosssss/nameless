@@ -3,9 +3,11 @@ mod chunks;
 mod courses;
 mod db;
 mod error;
-mod gemini;
+mod llm;
 mod sources;
 mod storage;
+#[cfg(test)]
+mod tests;
 
 use auth::User;
 use axum::{
@@ -38,7 +40,7 @@ fn router(env: Env) -> Router {
         )
         .route("/api/sources/{id}/finish", post(chunks::finish))
         .route("/api/courses/{id}/search", get(chunks::search))
-        .route("/api/read-image", post(gemini::read_image))
+        .route("/api/read-images", post(llm::read_images))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
         .with_state(env)

@@ -5,7 +5,7 @@ export type ImageBlock = {
   kind: 'image';
   name: string;
   state: 'waiting' | 'reading' | 'done';
-  by?: 'tesseract' | 'rough' | 'gemini';
+  by?: 'tesseract' | 'rough' | 'llm';
   blocks: TextBlock[];
   note?: string;
 };
@@ -22,6 +22,11 @@ export function isRead(section: Section) {
   return section.blocks.every(
     (block) => block.kind !== 'image' || (block.state === 'done' && (block.by || !block.note)),
   );
+}
+
+export function isUnclear(block: TextBlock | ImageBlock): block is ImageBlock {
+  if (block.kind !== 'image') return false;
+  return block.by === 'rough' || (block.by === 'tesseract' && !block.blocks.length);
 }
 
 export function sectionPieces(section: Section): Piece[] {

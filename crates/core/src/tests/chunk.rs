@@ -76,10 +76,10 @@ fn a_small_line_above_a_title_belongs_to_it() {
 
 #[test]
 fn text_from_different_readers_is_kept_apart() {
-    let scanned = Piece { by: "gemini".into(), ..text("scanned") };
+    let scanned = Piece { by: "llm".into(), ..text("scanned") };
     let chunks = chunk(&[vec![text("typed"), scanned, text("more")]]).remove(0);
     let by: Vec<&str> = chunks.iter().map(|chunk| chunk.by.as_str()).collect();
-    assert_eq!(by, ["file", "gemini", "file"]);
+    assert_eq!(by, ["file", "llm", "file"]);
 }
 
 #[test]

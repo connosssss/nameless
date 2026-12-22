@@ -38,10 +38,10 @@ impl IntoResponse for ApiError {
             Self::Invalid(error) => (StatusCode::BAD_REQUEST, error),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Conflict(error) => (StatusCode::CONFLICT, error),
-            Self::Busy(_) => (StatusCode::TOO_MANY_REQUESTS, "Gemini is busy. Try again in a minute"),
+            Self::Busy(_) => (StatusCode::TOO_MANY_REQUESTS, "The LLM is busy. Try again in a minute"),
             Self::LimitReached => (
                 StatusCode::TOO_MANY_REQUESTS,
-                "Gemini's free limit is reached. It resets at midnight Pacific time",
+                "The LLM's daily limit is reached. It resets at midnight Pacific time",
             ),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong"),
         };

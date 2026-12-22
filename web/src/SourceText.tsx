@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ImageBlock } from './blocks';
+import { isUnclear, type ImageBlock } from './blocks';
 import type { TextBlock } from './core';
 import { FileText, type View } from './fileText';
 import { Button, Card, ErrorMessage, TextLink, Title } from './ui';
@@ -9,7 +9,7 @@ export type Found = { page: number; ord: number };
 const readers = {
   tesseract: 'Read by Tesseract',
   rough: 'Read by Tesseract, which was not sure. Check it for mistakes',
-  gemini: 'Read by Gemini',
+  llm: 'Read by an LLM',
 };
 
 export default function SourceText({
@@ -61,7 +61,7 @@ export default function SourceText({
                   image={block}
                   wholePage={wholePages}
                   isFound={isFound}
-                  onAskGemini={() => void file.askGemini(page, index)}
+                  onAskLlm={() => void file.askLlm(page, index)}
                 />
               ) : (
                 <Text key={index} block={block} found={isFound(block)} />
@@ -69,13 +69,18 @@ export default function SourceText({
             )}
             {section.note && <ErrorMessage>{section.note}</ErrorMessage>}
             {wholePages && section.blocks.every((block) => block.kind !== 'image') && (
-              <Button variant="link" onClick={() => void file.askGemini(page)}>
-                Read this page with Gemini instead
+              <Button variant="link" onClick={() => void file.askLlm(page)}>
+                Read this page with an LLM instead
               </Button>
             )}
           </section>
         );
       })}
+      {saved && !wholePages && sections?.some(({ blocks }) => blocks.some(isUnclear)) && (
+        <Button onClick={() => void file.askLlmForUnclear()}>
+          Read unclear pictures and diagrams with an LLM
+        </Button>
+      )}
       {saved && (
         <Button variant="secondary" onClick={() => void file.readAgain()}>
           Read the whole file again
@@ -99,16 +104,16 @@ function ImageText({
   image,
   wholePage,
   isFound,
-  onAskGemini,
+  onAskLlm,
 }: {
   image: ImageBlock;
   wholePage: boolean;
   isFound: (block: TextBlock) => boolean;
-  onAskGemini: () => void;
+  onAskLlm: () => void;
 }) {
   if (image.state === 'waiting') return <p>Waiting to be read…</p>;
   if (image.state === 'done' && !image.blocks.length && !image.note && !wholePage) return null;
-  const canAskGemini = image.by !== 'gemini' && (wholePage || image.name.includes('/'));
+  const canAskLlm = image.by !== 'llm' && (wholePage || image.name.includes('/'));
 
   return (
     <div className="grid gap-3">
@@ -121,8 +126,8 @@ function ImageText({
           {!image.blocks.length && !image.note && <p>No text here.</p>}
           {image.note && <ErrorMessage>{image.note}</ErrorMessage>}
           {image.by && <span className="text-sm">{readers[image.by]}</span>}
-          {canAskGemini && (
-            <Button variant="link" onClick={onAskGemini}>Read with Gemini instead</Button>
+          {canAskLlm && (
+            <Button variant="link" onClick={onAskLlm}>Read with an LLM instead</Button>
           )}
         </>
       )}
