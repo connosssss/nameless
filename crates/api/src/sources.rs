@@ -31,6 +31,7 @@ const MAX_TOTAL_BYTES: i64 = 9_700_000_000;
 const PURGE_BATCH: i64 = 40;
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Source {
     id: Uuid,
     kind: String,
@@ -38,6 +39,7 @@ pub struct Source {
     bytes: i64,
     status: String,
     error: Option<String>,
+    without_meaning: i64,
 }
 
 impl From<Row> for Source {
@@ -49,6 +51,7 @@ impl From<Row> for Source {
             bytes: row.get("bytes"),
             status: row.get("status"),
             error: row.get("error"),
+            without_meaning: row.get("without_meaning"),
         }
     }
 }
@@ -87,8 +90,10 @@ pub async fn list(
     let course_id = own_course(&db, &user, &course_id).await?;
     let rows = db
         .query(
-            "select id, kind, title, bytes, status, error from sources
-             where course_id = $1 order by created_at desc",
+            "select s.id, s.kind, s.title, s.bytes, s.status, s.error,
+                    (select count(*) from chunks c
+                     where c.source_id = s.id and c.embedding is null) as without_meaning
+             from sources s where s.course_id = $1 order by s.created_at desc",
             &[&course_id],
         )
         .await?;

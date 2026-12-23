@@ -20,7 +20,8 @@ const RESULTS: i64 = 20;
 const CANDIDATES: i64 = 2000;
 const EMBED_BATCH: i64 = 20;
 const MEANING_CHARS: usize = 3;
-const MAX_DISTANCE: f64 = 0.4;
+const MAX_DISTANCE: f64 = 0.38;
+const MAX_BEHIND_BEST: f64 = 0.05;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,12 +243,16 @@ pub async fn search(
                  ) found
                  order by rank desc, id, page, ord limit $3
                ),
+               meant as materialized (
+                 select ($5::text::jsonb #>> '{embeddings,0,values}')::vector as meaning
+               ),
                some_words as (
                  select *, 3 as step, (select any_word from q) as query,
                         ts_rank(search, (select any_word from q)) as rank
                  from (
                    select * from pages
-                   where not exists (select 1 from exact)
+                   where (select meaning from meant) is null
+                     and not exists (select 1 from exact)
                      and not exists (select 1 from started_word)
                      and search @@ (select any_word from q)
                    limit $4
@@ -263,16 +268,16 @@ pub async fn search(
                  ) found
                  order by place limit $3
                ),
-               meant as materialized (
-                 select ($5::text::jsonb #>> '{embeddings,0,values}')::vector as meaning
-               ),
                by_meaning as (
                  select id, page, ord, row_number() over (order by distance, id, page, ord) as place
                  from (
-                   select id, page, ord, embedding <=> (select meaning from meant) as distance
-                   from pages
+                   select *, min(distance) over () as nearest
+                   from (
+                     select id, page, ord, embedding <=> (select meaning from meant) as distance
+                     from pages
+                   ) measured
                  ) near
-                 where distance < $6
+                 where distance < $6 and distance < nearest + $7
                  order by place limit $3
                ),
                ranked as (
@@ -292,7 +297,7 @@ pub async fn search(
                    || chr(2) || ', StopSel=' || chr(3))
                ) order by rank desc, id, page, ord), '[]')::text
                from hits"#,
-            &[&course_id, &q, &RESULTS, &CANDIDATES, &meaning, &MAX_DISTANCE],
+            &[&course_id, &q, &RESULTS, &CANDIDATES, &meaning, &MAX_DISTANCE, &MAX_BEHIND_BEST],
         )
         .await?;
     Ok(json(row.get(0)))

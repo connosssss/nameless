@@ -12,6 +12,7 @@ type Source = {
   bytes: number;
   status: 'uploading' | 'processing' | 'ready' | 'failed';
   error: string | null;
+  withoutMeaning: number;
 };
 
 const kinds: Record<string, string> = {
@@ -26,6 +27,7 @@ const maxBytes = 100 * 1024 * 1024;
 export function Sources({ courseId }: { courseId: string }) {
   const [sources, setSources] = useState<Source[]>();
   const [error, setError] = useState('');
+  const [meaningFailed, setMeaningFailed] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -40,7 +42,18 @@ export function Sources({ courseId }: { courseId: string }) {
   }, [courseId]);
 
   useEffect(() => {
-    if (sources) void prepareMeanings(courseId);
+    if (!sources?.some(needsMeaning)) return;
+    let ignore = false;
+    void prepareMeanings(courseId).then(async (done) => {
+      if (ignore) return;
+      setMeaningFailed(!done);
+      const latest = done && (await api<Source[]>(`/api/courses/${courseId}/sources`).catch(() => null));
+      if (latest && !ignore) setSources(latest);
+    });
+
+    return () => {
+      ignore = true;
+    };
   }, [courseId, sources]);
 
   async function refresh() {
@@ -58,7 +71,13 @@ export function Sources({ courseId }: { courseId: string }) {
           <Title>Files</Title>
           <ul className="grid gap-2">
             {sources.map((source) => (
-              <SourceItem key={source.id} courseId={courseId} source={source} onChanged={refresh} />
+              <SourceItem
+                key={source.id}
+                courseId={courseId}
+                source={source}
+                meaningFailed={meaningFailed}
+                onChanged={refresh}
+              />
             ))}
           </ul>
         </>
@@ -72,10 +91,12 @@ export function Sources({ courseId }: { courseId: string }) {
 function SourceItem({
   courseId,
   source,
+  meaningFailed,
   onChanged,
 }: {
   courseId: string;
   source: Source;
+  meaningFailed: boolean;
   onChanged: () => Promise<void>;
 }) {
   const [error, setError] = useState('');
@@ -147,7 +168,7 @@ function SourceItem({
       <div>
         <span className="block wrap-anywhere text-heading">{source.title}</span>
         <span className="block">
-          {formatSize(source.bytes)} · {statusText(source)}
+          {formatSize(source.bytes)} · {statusText(source, meaningFailed)}
         </span>
       </div>
       <Select
@@ -252,8 +273,17 @@ function formatSize(bytes: number) {
     : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function statusText({ status, error }: Source) {
+function needsMeaning({ status, withoutMeaning }: Source) {
+  return status === 'ready' && withoutMeaning > 0;
+}
+
+function statusText(source: Source, meaningFailed: boolean) {
+  const { status, error } = source;
   if (status === 'uploading') return 'Upload not finished, choose the file again';
   if (status === 'failed') return `${error} · Choose the file again to retry`;
-  return status === 'ready' ? 'Searchable' : 'Not finished, press Finish';
+  if (status !== 'ready') return 'Not finished, press Finish';
+  if (!needsMeaning(source)) return 'Searchable';
+  return meaningFailed
+    ? "Searchable by words only. Search by meaning isn't ready, reload to try again"
+    : 'Searchable by words. Getting search by meaning ready…';
 }

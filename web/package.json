@@ -9,6 +9,7 @@
     "prebuild": "node setup.mjs",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "node --test",
     "preview": "vite preview"
   },
   "dependencies": {

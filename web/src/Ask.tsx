@@ -3,16 +3,23 @@ import 'katex/dist/katex.min.css';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   answerParts,
-  askQuestion,
   checkedStatus,
   citedPassages,
   readStatus,
   type Message,
   type Passage,
 } from './answers';
-import { api, errorText } from './api';
+import { api, errorText, request } from './api';
 import { placeLabel } from './files';
 import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
+
+type Event = {
+  passages?: Passage[];
+  candidates?: {
+    finishReason?: string;
+    content?: { parts?: { text?: string; thought?: boolean }[] };
+  }[];
+};
 
 const coverageLabels = {
   full: 'Fully covered in files',
@@ -152,4 +159,45 @@ function Formula({ tex, block }: { tex: string; block: boolean }) {
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
+}
+
+async function askQuestion(
+  courseId: string,
+  conversationId: string,
+  question: string,
+  onChange: (message: Message) => void,
+): Promise<Message> {
+  const response = await request(`/api/courses/${courseId}/ask`, 'POST', { conversationId, question });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let message: Message = { question, answer: '', passages: [] };
+  let finishReason: string | undefined;
+  let unread = '';
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const lines = (unread + value).split('\n');
+    unread = lines.pop()!;
+
+    for (const line of lines) {
+      if (!line.startsWith('data:')) continue;
+      const { passages, candidates }: Event = JSON.parse(line.slice(5));
+      const [candidate] = candidates ?? [];
+      const text = (candidate?.content?.parts ?? [])
+        .map((part) => (part.thought ? '' : (part.text ?? '')))
+        .join('');
+      finishReason = candidate?.finishReason ?? finishReason;
+      message = {
+        question,
+        answer: message.answer + text,
+        passages: passages ?? message.passages,
+      };
+    }
+    if (message.answer.includes('\n')) onChange(message);
+  }
+
+  if (finishReason !== 'STOP' || !readStatus(message.answer).text.trim()) {
+    throw new Error("The LLM didn't finish its answer. Try asking again");
+  }
+  return { ...message, passages: citedPassages(message) };
 }
