@@ -1,3 +1,5 @@
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import { useEffect, useState, type FormEvent } from 'react';
 import { answerParts, askQuestion, citedPassages, type Message, type Passage } from './answers';
 import { api, errorText } from './api';
@@ -83,7 +85,8 @@ function Exchange({ courseId, message }: { courseId: string; message: Message })
     <section className="grid gap-3 border-t border-line pt-4">
       <p className="wrap-anywhere">{message.question}</p>
       <p className="whitespace-pre-wrap wrap-anywhere text-heading">
-        {answerParts(message.answer).map(({ text, numbers }, index) => {
+        {answerParts(message.answer).map(({ text, math, numbers }, index) => {
+          if (math) return <Formula key={index} tex={text} block={math === 'block'} />;
           const passages = cited.filter(({ number }) => numbers.includes(number));
           if (!passages.length) return text;
           return passages.map((passage) => (
@@ -107,5 +110,15 @@ function Exchange({ courseId, message }: { courseId: string; message: Message })
         </ul>
       )}
     </section>
+  );
+}
+
+function Formula({ tex, block }: { tex: string; block: boolean }) {
+  const html = katex.renderToString(tex, { displayMode: block, throwOnError: false });
+  return (
+    <span
+      className={block ? 'block overflow-x-auto overflow-y-hidden' : undefined}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   );
 }

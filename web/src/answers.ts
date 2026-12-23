@@ -19,13 +19,29 @@ type Event = {
   }[];
 };
 
-const citation = /(\[\d+(?:, ?\d+)*\])/;
+export type Part = { text: string; math?: 'inline' | 'block'; numbers: number[] };
 
-export function answerParts(answer: string) {
-  return answer.split(citation).map((text, index) => ({
-    text,
-    numbers: index % 2 ? text.match(/\d+/g)!.map(Number) : [],
-  }));
+const blockMath = /\s*(?:\$\$(.+?)\$\$|\\\[(.+?)\\\])\s*/;
+const inlineMath = /\$((?![\s$])[^$\n]*?[^$\s\\])\$(?!\d)|\\\((.+?)\\\)/;
+const citation = /\[(\d+(?:, ?\d+)*)\]/;
+const special = new RegExp(
+  [blockMath, inlineMath, citation].map(({ source }) => source).join('|'),
+  'gs',
+);
+
+export function answerParts(answer: string): Part[] {
+  const parts: Part[] = [];
+  let end = 0;
+  for (const match of answer.matchAll(special)) {
+    const block = match[1] ?? match[2];
+    const inline = match[3] ?? match[4];
+    parts.push({ text: answer.slice(end, match.index), numbers: [] });
+    if (block) parts.push({ text: block, math: 'block', numbers: [] });
+    else if (inline) parts.push({ text: inline, math: 'inline', numbers: [] });
+    else parts.push({ text: match[0], numbers: match[5].split(',').map(Number) });
+    end = match.index + match[0].length;
+  }
+  return [...parts, { text: answer.slice(end), numbers: [] }];
 }
 
 export function citedPassages({ answer, passages }: Message) {
