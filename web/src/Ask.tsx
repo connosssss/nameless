@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   answerParts,
   askQuestion,
+  checkedStatus,
   citedPassages,
   readStatus,
   type Message,
@@ -17,6 +18,11 @@ const coverageLabels = {
   full: 'Fully covered in files',
   partial: 'Partially covered in files',
   none: 'Not covered in files',
+};
+
+const unlinkedNotes = {
+  partial: 'Some of this answer has no link to your files.',
+  none: 'This answer has no links to your files.',
 };
 
 export default function Ask({ courseId, conversationId }: { courseId: string; conversationId: string }) {
@@ -70,7 +76,7 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
       {messages?.map((message, index) => (
         <Exchange key={index} courseId={courseId} message={message} />
       ))}
-      {reply && <Exchange courseId={courseId} message={reply} />}
+      {reply && <Exchange courseId={courseId} message={reply} writing />}
       {busy && !reply?.answer && <p role="status">Thinking…</p>}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {messages && (
@@ -90,9 +96,12 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
   );
 }
 
-function Exchange({ courseId, message }: { courseId: string; message: Message }) {
+type ExchangeProps = { courseId: string; message: Message; writing?: boolean };
+
+function Exchange({ courseId, message, writing = false }: ExchangeProps) {
   const cited = citedPassages(message);
-  const { coverage, missing, text: answer } = readStatus(message.answer);
+  const status = writing ? readStatus(message.answer) : checkedStatus(message);
+  const { coverage, missing, text: answer } = status;
   const link = ({ id, page, ord }: Passage) => `#/courses/${courseId}/files/${id}/${page}/${ord}`;
 
   return (
@@ -101,7 +110,9 @@ function Exchange({ courseId, message }: { courseId: string; message: Message })
       {coverage && (
         <div className="rounded-md border border-line px-3 py-2 text-sm wrap-anywhere">
           <p className="font-medium text-heading">{coverageLabels[coverage]}</p>
-          {coverage !== 'full' && missing && <p>Not in your files: {missing}</p>}
+          {coverage !== 'full' && (missing || !writing) && (
+            <p>{missing ? `Not in your files: ${missing}` : unlinkedNotes[coverage]}</p>
+          )}
         </div>
       )}
       <p className="whitespace-pre-wrap wrap-anywhere text-heading">

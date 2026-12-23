@@ -62,6 +62,24 @@ export function citedPassages({ answer, passages }: Message) {
   return passages.filter(({ number }) => numbers.has(number));
 }
 
+const formulas =
+  /(?:\$\$.+?\$\$|\\\[.+?\\\])(?:\s*\n\s*(?=where\b|here\b|with\b|in this\b|\$\$|\\\[))?/gis;
+
+export function checkedStatus(message: Message) {
+  const { coverage, missing, text } = readStatus(message.answer);
+  const isLinked = (line: string) => citedPassages({ ...message, answer: line }).length > 0;
+  const lines = text
+    .replace(formulas, 'formula ')
+    .replace(/:\s*\n\s*/g, ': ')
+    .split('\n')
+    .filter((line) => /[\p{L}\p{N}]/u.test(line));
+
+  let checked: Coverage = 'partial';
+  if (!lines.some(isLinked)) checked = 'none';
+  else if ((coverage ?? 'full') === 'full' && lines.every(isLinked)) checked = 'full';
+  return { coverage: checked, missing, text };
+}
+
 export async function askQuestion(
   courseId: string,
   conversationId: string,
