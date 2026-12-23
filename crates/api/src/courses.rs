@@ -1,6 +1,6 @@
 use axum::{extract::Path, http::StatusCode, Json};
 use serde::{Deserialize, Serialize};
-use tokio_postgres::{error::SqlState, Row};
+use tokio_postgres::Row;
 use uuid::Uuid;
 
 use crate::{auth::User, db::Db, error::ApiError};
@@ -29,6 +29,11 @@ pub struct NewCourse {
     name: String,
     code: Option<String>,
     term: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct CourseChange {
+    name: String,
 }
 
 pub async fn list(user: User, Db(db): Db) -> Result<Json<Vec<Course>>, ApiError> {
@@ -60,6 +65,26 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(row.into())))
 }
 
+pub async fn update(
+    user: User,
+    Db(db): Db,
+    Path(id): Path<String>,
+    Json(change): Json<CourseChange>,
+) -> Result<Json<Course>, ApiError> {
+    let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound)?;
+    let name = clean(Some(change.name))?.ok_or(ApiError::Invalid("A course needs a name"))?;
+
+    let row = db
+        .query_opt(
+            "update courses set name = $3 where id = $1 and owner_id = $2
+             returning id, name, code, term",
+            &[&id, &user.id, &name],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(row.into()))
+}
+
 pub async fn delete(
     user: User,
     Db(db): Db,
@@ -68,16 +93,18 @@ pub async fn delete(
     let id = Uuid::parse_str(&id).map_err(|_| ApiError::NotFound)?;
     let deleted = db
         .execute(
-            "delete from courses where id = $1 and owner_id = $2",
+            "with gone as (
+               delete from sources s using courses c
+               where c.id = s.course_id and c.id = $1 and c.owner_id = $2
+               returning s.storage_key, s.bytes
+             ),
+             queued as (
+               insert into deleted_files (storage_key, bytes) select storage_key, bytes from gone
+             )
+             delete from courses where id = $1 and owner_id = $2",
             &[&id, &user.id],
         )
-        .await
-        .map_err(|e| match e.code() {
-            Some(&SqlState::FOREIGN_KEY_VIOLATION | &SqlState::RESTRICT_VIOLATION) => {
-                ApiError::Conflict("Delete this course's files first")
-            }
-            _ => e.into(),
-        })?;
+        .await?;
 
     if deleted == 0 {
         return Err(ApiError::NotFound);

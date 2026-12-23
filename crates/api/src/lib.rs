@@ -24,7 +24,10 @@ use worker::*;
 fn router(env: Env) -> Router {
     Router::new()
         .route("/api/courses", get(courses::list).post(courses::create))
-        .route("/api/courses/{id}", delete(courses::delete))
+        .route(
+            "/api/courses/{id}",
+            delete(courses::delete).patch(courses::update),
+        )
         .route(
             "/api/courses/{id}/sources",
             get(sources::list).post(sources::register),
@@ -46,7 +49,7 @@ fn router(env: Env) -> Router {
         .route("/api/courses/{id}/conversations", get(ask::list))
         .route(
             "/api/courses/{id}/conversations/{conversation_id}",
-            get(ask::read).post(ask::save),
+            get(ask::read).post(ask::save).delete(ask::delete),
         )
         .route("/api/read-images", post(llm::read_images))
         .route("/api/health", get(health))
