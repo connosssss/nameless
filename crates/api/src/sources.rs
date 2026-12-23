@@ -206,7 +206,11 @@ pub async fn update(
 
     let source = own_source(&db, &user, &id).await?;
     db.execute(
-        "update sources set kind = coalesce($2, kind), title = coalesce($3, title) where id = $1",
+        "with changed as (
+           update sources set kind = coalesce($2, kind), title = coalesce($3, title) where id = $1
+         )
+         update chunks set embedding = null
+         where source_id = $1 and $3 <> (select title from sources where id = $1)",
         &[&source.id, &change.kind, &title],
     )
     .await?;

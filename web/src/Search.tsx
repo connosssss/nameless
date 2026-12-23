@@ -14,25 +14,35 @@ type Result = {
 };
 
 const typingPause = 150;
+const meaningPause = 450;
 
 export function Search({ courseId }: { courseId: string }) {
   const [typed, setTyped] = useState('');
-  const [found, setFound] = useState<{ q: string; results: Result[]; error?: string }>();
+  const [found, setFound] = useState<{
+    q: string;
+    results: Result[];
+    searching?: boolean;
+    error?: string;
+  }>();
   const q = typed.trim();
 
   useEffect(() => {
     if (!q) return;
     let ignore = false;
-    const timer = setTimeout(() => {
-      api<Result[]>(`/api/courses/${courseId}/search?q=${encodeURIComponent(q)}`).then(
-        (results) => !ignore && setFound({ q, results }),
-        (e) => !ignore && setFound({ q, results: [], error: errorText(e) }),
+    const search = async (pause: number, meaning: boolean) => {
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (ignore) return;
+      const results = await api<Result[]>(
+        `/api/courses/${courseId}/search?q=${encodeURIComponent(q)}&meaning=${meaning}`,
       );
-    }, typingPause);
+      if (!ignore) setFound({ q, results, searching: !meaning });
+    };
+    search(typingPause, false)
+      .then(() => search(meaningPause, true))
+      .catch((e) => !ignore && setFound({ q, results: [], error: errorText(e) }));
 
     return () => {
       ignore = true;
-      clearTimeout(timer);
     };
   }, [courseId, q]);
 
@@ -62,7 +72,9 @@ export function Search({ courseId }: { courseId: string }) {
               </a>
             </li>
           ))}
-          {found.q === q && !found.results.length && <li>Nothing found.</li>}
+          {found.q === q && !found.results.length && (
+            <li>{found.searching ? 'Searching…' : 'Nothing found.'}</li>
+          )}
         </ul>
       )}
     </search>

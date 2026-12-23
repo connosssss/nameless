@@ -41,6 +41,7 @@ fn router(env: Env) -> Router {
         )
         .route("/api/sources/{id}/finish", post(chunks::finish))
         .route("/api/courses/{id}/search", get(chunks::search))
+        .route("/api/courses/{id}/embed", post(chunks::embed))
         .route("/api/courses/{id}/ask", post(ask::ask))
         .route("/api/courses/{id}/conversations", get(ask::list))
         .route(

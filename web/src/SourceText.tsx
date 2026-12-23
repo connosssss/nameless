@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isUnclear, type ImageBlock } from './blocks';
 import type { TextBlock } from './core';
 import { FileText, type View } from './fileText';
+import { prepareMeanings } from './meanings';
 import { Button, Card, ErrorMessage, TextLink, Title } from './ui';
 
 export type Found = { page: number; ord: number };
@@ -29,6 +30,11 @@ export default function SourceText({
     void file.load();
     return () => stop.abort();
   }, [sourceId]);
+
+  const isSaved = state?.view.saved;
+  useEffect(() => {
+    if (isSaved) void prepareMeanings(courseId);
+  }, [courseId, isSaved]);
 
   const loaded = state?.view.sections !== undefined;
   useEffect(() => {

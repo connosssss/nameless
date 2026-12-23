@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
 import { accept, fileMime, fileTitle } from './files';
+import { prepareMeanings } from './meanings';
 import { Search } from './Search';
 import { Button, ErrorMessage, Field, Select, Title } from './ui';
 
@@ -37,6 +38,10 @@ export function Sources({ courseId }: { courseId: string }) {
       ignore = true;
     };
   }, [courseId]);
+
+  useEffect(() => {
+    if (sources) void prepareMeanings(courseId);
+  }, [courseId, sources]);
 
   async function refresh() {
     setSources(await api<Source[]>(`/api/courses/${courseId}/sources`));

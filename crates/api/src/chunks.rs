@@ -1,20 +1,26 @@
 use axum::{
-    extract::{Path, Query},
+    extract::{Path, Query, State},
     http::{header::CONTENT_TYPE, StatusCode},
     response::IntoResponse,
     Json,
 };
 use serde::Deserialize;
+use uuid::Uuid;
+use worker::{send::SendFuture, Env};
 
 use crate::{
     auth::User,
     db::Db,
     error::ApiError,
+    llm,
     sources::{own_course, own_source},
 };
 
 const RESULTS: i64 = 20;
 const CANDIDATES: i64 = 2000;
+const EMBED_BATCH: i64 = 20;
+const MEANING_CHARS: usize = 3;
+const MAX_DISTANCE: f64 = 0.4;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +32,8 @@ pub struct Finished {
 #[derive(Deserialize)]
 pub struct Search {
     q: String,
+    #[serde(default)]
+    meaning: bool,
 }
 
 pub fn json(text: String) -> impl IntoResponse {
@@ -85,7 +93,10 @@ pub async fn save(
            insert into chunks (source_id, page, ord, heading, content, read_by)
            select $1, page, ord, heading, content, "by" from new
            on conflict (source_id, page, ord) do update
-             set heading = excluded.heading, content = excluded.content, read_by = excluded.read_by"#,
+             set heading = excluded.heading, content = excluded.content, read_by = excluded.read_by,
+                 embedding = case
+                   when (chunks.heading, chunks.content) is distinct from (excluded.heading, excluded.content)
+                   then null else chunks.embedding end"#,
         &[&source.id, &body],
     )
     .await
@@ -125,17 +136,75 @@ pub async fn finish(
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub async fn embed(
+    user: User,
+    Db(db): Db,
+    State(env): State<Env>,
+    Path(course_id): Path<String>,
+) -> Result<impl IntoResponse, ApiError> {
+    let course_id = own_course(&db, &user, &course_id).await?;
+    let rows = db
+        .query(
+            "select c.source_id, c.page, c.ord,
+                    'title: ' || s.title || ' | text: ' || concat_ws(chr(10), c.heading, c.content) as text
+             from chunks c join sources s on s.id = c.source_id
+             where s.course_id = $1 and s.status = 'ready' and c.embedding is null
+             order by c.source_id, c.page, c.ord limit $2",
+            &[&course_id, &EMBED_BATCH],
+        )
+        .await?;
+
+    if !rows.is_empty() {
+        let ids: Vec<Uuid> = rows.iter().map(|row| row.get("source_id")).collect();
+        let pages: Vec<i32> = rows.iter().map(|row| row.get("page")).collect();
+        let ords: Vec<i32> = rows.iter().map(|row| row.get("ord")).collect();
+        let texts: Vec<String> = rows.iter().map(|row| row.get("text")).collect();
+        let reply = SendFuture::new(llm::embed(&env, &texts)).await?;
+        db.execute(
+            "update chunks c set embedding = (reply.value -> 'values')::text::vector
+             from sources s,
+                  unnest($1::uuid[], $2::int[], $3::int[], $4::text[])
+                    with ordinality as sent(source_id, page, ord, text, place)
+                  join jsonb_array_elements($5::text::jsonb -> 'embeddings')
+                    with ordinality as reply(value, place) using (place)
+             where c.source_id = sent.source_id and c.page = sent.page and c.ord = sent.ord
+               and s.id = c.source_id
+               and sent.text =
+                 'title: ' || s.title || ' | text: ' || concat_ws(chr(10), c.heading, c.content)",
+            &[&ids, &pages, &ords, &texts, &reply],
+        )
+        .await?;
+    }
+
+    let row = db
+        .query_one(
+            "select json_build_object('left', count(*))::text
+             from chunks c join sources s on s.id = c.source_id
+             where s.course_id = $1 and s.status = 'ready' and c.embedding is null",
+            &[&course_id],
+        )
+        .await?;
+    Ok(json(row.get(0)))
+}
+
 pub async fn search(
     user: User,
     Db(db): Db,
+    State(env): State<Env>,
     Path(course_id): Path<String>,
-    Query(Search { q }): Query<Search>,
+    Query(Search { q, meaning }): Query<Search>,
 ) -> Result<impl IntoResponse, ApiError> {
     let course_id = own_course(&db, &user, &course_id).await?;
     let q = q.replace('\0', "");
     if q.chars().count() > 200 {
         return Err(ApiError::Invalid("Use 200 characters or fewer"));
     }
+    let exact = q.contains('"') || q.split_whitespace().any(|word| word.starts_with('-'));
+    let meaning = if meaning && !exact && q.trim().chars().count() >= MEANING_CHARS {
+        SendFuture::new(llm::embed_question(&env, q.trim())).await
+    } else {
+        None
+    };
 
     let row = db
         .query_one(
@@ -151,7 +220,7 @@ pub async fn search(
                  from started
                ),
                pages as not materialized (
-                 select s.id, s.title, s.mime, c.page, c.ord, c.heading, c.content, c.search
+                 select s.id, s.title, s.mime, c.page, c.ord, c.heading, c.content, c.search, c.embedding
                  from chunks c join sources s on s.id = c.source_id
                  where s.course_id = $1
                ),
@@ -185,19 +254,45 @@ pub async fn search(
                  ) found
                  order by rank desc, id, page, ord limit $3
                ),
+               by_words as (
+                 select id, page, ord, query,
+                        row_number() over (order by step, rank desc, id, page, ord) as place
+                 from (
+                   select * from exact union all select * from started_word
+                   union all select * from some_words
+                 ) found
+                 order by place limit $3
+               ),
+               meant as materialized (
+                 select ($5::text::jsonb #>> '{embeddings,0,values}')::vector as meaning
+               ),
+               by_meaning as (
+                 select id, page, ord, row_number() over (order by distance, id, page, ord) as place
+                 from (
+                   select id, page, ord, embedding <=> (select meaning from meant) as distance
+                   from pages
+                 ) near
+                 where distance < $6
+                 order by place limit $3
+               ),
+               ranked as (
+                 select id, page, ord, coalesce(w.query, (select any_word from q)) as query,
+                        coalesce(1.0 / (60 + w.place), 0) + coalesce(1.0 / (60 + m.place), 0) as rank
+                 from by_words w full join by_meaning m using (id, page, ord)
+                 order by rank desc, id, page, ord limit $3
+               ),
                hits as (
-                 select * from exact union all select * from started_word
-                 union all select * from some_words
-                 order by step, rank desc, id, page, ord limit $3
+                 select r.*, p.title, p.mime, p.heading, p.content
+                 from ranked r join pages p using (id, page, ord)
                )
                select coalesce(json_agg(json_build_object(
                  'id', id, 'title', title, 'mime', mime, 'page', page, 'ord', ord, 'heading', heading,
                  'snippet', ts_headline('english', content, query,
                    'MaxFragments=2, MaxWords=24, MinWords=10, FragmentDelimiter=" … ", StartSel='
                    || chr(2) || ', StopSel=' || chr(3))
-               ) order by step, rank desc, id, page, ord), '[]')::text
+               ) order by rank desc, id, page, ord), '[]')::text
                from hits"#,
-            &[&course_id, &q, &RESULTS, &CANDIDATES],
+            &[&course_id, &q, &RESULTS, &CANDIDATES, &meaning, &MAX_DISTANCE],
         )
         .await?;
     Ok(json(row.get(0)))

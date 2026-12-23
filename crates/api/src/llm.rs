@@ -10,6 +10,8 @@ use crate::{auth::User, error::ApiError};
 
 const BUSY_SECONDS: u32 = 20;
 const MAX_IMAGES: usize = 10;
+const EMBEDDING_MODEL: &str = "gemini-embedding-2";
+const EMBEDDING_SIZE: usize = 768;
 
 const INSTRUCTIONS: &str = "\
 Transcribe all the text in this image, printed and handwritten, in reading order.
@@ -104,7 +106,7 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
         body.push_str(piece);
     }
 
-    let reply = call(env, "generateContent", body).await?.text().await?;
+    let reply = call(env, &model(env)?, "generateContent", body).await?.text().await?;
     let reply: Value = serde_json::from_str(&reply).map_err(|e| {
         worker::console_error!("The LLM's reply was not JSON: {e}");
         ApiError::Internal
@@ -129,13 +131,35 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
 }
 
 pub async fn stream(env: &Env, body: String) -> Result<Body, ApiError> {
-    let response = call(env, "streamGenerateContent?alt=sse", body).await?;
+    let response = call(env, &model(env)?, "streamGenerateContent?alt=sse", body).await?;
     Ok(HttpResponse::try_from(response)?.into_body())
 }
 
-async fn call(env: &Env, method: &str, body: String) -> Result<Response, ApiError> {
+pub async fn embed(env: &Env, texts: &[String]) -> Result<String, ApiError> {
+    let requests: Vec<Value> = texts
+        .iter()
+        .map(|text| {
+            json!({
+                "model": format!("models/{EMBEDDING_MODEL}"),
+                "content": { "parts": [{ "text": text }] },
+                "outputDimensionality": EMBEDDING_SIZE,
+            })
+        })
+        .collect();
+    let body = json!({ "requests": requests }).to_string();
+    Ok(call(env, EMBEDDING_MODEL, "batchEmbedContents", body).await?.text().await?)
+}
+
+pub async fn embed_question(env: &Env, question: &str) -> Option<String> {
+    embed(env, &[format!("task: search result | query: {question}")]).await.ok()
+}
+
+fn model(env: &Env) -> Result<String, ApiError> {
+    Ok(env.var("LLM_MODEL")?.to_string())
+}
+
+async fn call(env: &Env, model: &str, method: &str, body: String) -> Result<Response, ApiError> {
     let key = env.var("GEMINI_API_KEY")?.to_string();
-    let model = env.var("LLM_MODEL")?.to_string();
 
     let headers = Headers::new();
     headers.set("content-type", "application/json")?;
