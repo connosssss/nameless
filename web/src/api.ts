@@ -1,6 +1,6 @@
 import { apiFetch } from './auth';
 
-export async function api<T = void>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function request(path: string, method = 'GET', body?: unknown) {
   
   const response = await apiFetch(path, {
     method,
@@ -13,6 +13,11 @@ export async function api<T = void>(path: string, method = 'GET', body?: unknown
     throw new Error(error || `The API answered ${response.status}`);
   }
 
+  return response;
+}
+
+export async function api<T = void>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const response = await request(path, method, body);
   return response.status === 204 ? (undefined as T) : response.json();
 }
 

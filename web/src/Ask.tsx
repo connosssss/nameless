@@ -1,0 +1,111 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { answerParts, askQuestion, citedPassages, type Message, type Passage } from './answers';
+import { api, errorText } from './api';
+import { placeLabel } from './files';
+import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
+
+export default function Ask({ courseId, conversationId }: { courseId: string; conversationId: string }) {
+  const path = `/api/courses/${courseId}/conversations/${conversationId}`;
+  const [messages, setMessages] = useState<Message[]>();
+  const [reply, setReply] = useState<Message>();
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let ignore = false;
+    api<Message[]>(path).then(
+      (messages) => !ignore && setMessages(messages),
+      (e) => !ignore && setError(errorText(e)),
+    );
+
+    return () => {
+      ignore = true;
+    };
+  }, [path]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const question = typed.trim();
+    if (!question) return;
+    setBusy(true);
+    setError('');
+    setReply({ question, answer: '', passages: [] });
+
+    try {
+      const message = await askQuestion(courseId, conversationId, question, setReply);
+      setMessages((messages) => [...(messages ?? []), message]);
+      setReply(undefined);
+      setTyped('');
+      await api(path, 'POST', message).catch((e) => {
+        throw new Error(`This answer wasn't saved. ${errorText(e)}`);
+      });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card wide>
+      <TextLink href={`#/courses/${courseId}`}>Back to the course</TextLink>
+      <Title>Ask</Title>
+      {!messages && !error && <p>Loading…</p>}
+      {messages?.map((message, index) => (
+        <Exchange key={index} courseId={courseId} message={message} />
+      ))}
+      {reply && <Exchange courseId={courseId} message={reply} />}
+      {busy && !reply?.answer && <p role="status">Thinking…</p>}
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      {messages && (
+        <form className="grid gap-4" onSubmit={submit}>
+          <Field
+            label="Question"
+            maxLength={2000}
+            required
+            disabled={busy}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <Button type="submit" disabled={busy}>Ask</Button>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+function Exchange({ courseId, message }: { courseId: string; message: Message }) {
+  const cited = citedPassages(message);
+  const link = ({ id, page, ord }: Passage) => `#/courses/${courseId}/files/${id}/${page}/${ord}`;
+
+  return (
+    <section className="grid gap-3 border-t border-line pt-4">
+      <p className="wrap-anywhere">{message.question}</p>
+      <p className="whitespace-pre-wrap wrap-anywhere text-heading">
+        {answerParts(message.answer).map(({ text, numbers }, index) => {
+          const passages = cited.filter(({ number }) => numbers.includes(number));
+          if (!passages.length) return text;
+          return passages.map((passage) => (
+            <a key={`${index}/${passage.number}`} href={link(passage)} className="underline">
+              [{passage.number}]
+            </a>
+          ));
+        })}
+      </p>
+      {cited.length > 0 && (
+        <ul className="grid gap-1 text-sm">
+          {cited.map((passage) => (
+            <li key={passage.number}>
+              <a href={link(passage)} className="wrap-anywhere underline hover:text-heading">
+                {[`[${passage.number}] ${passage.title}`, placeLabel(passage.mime, passage.page)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

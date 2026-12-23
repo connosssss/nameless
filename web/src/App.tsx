@@ -5,6 +5,7 @@ import { Courses } from './Courses'
 import { SignIn } from './SignIn'
 import { Card } from './ui'
 
+const Ask = lazy(() => import('./Ask'))
 const SourceText = lazy(() => import('./SourceText'))
 
 export default function App() {
@@ -26,6 +27,14 @@ export default function App() {
           sourceId={sourceId}
           found={page ? { page: Number(page), ord: Number(ord) } : undefined}
         />
+      </Suspense>
+    )
+  }
+  const [, askCourseId, conversationId] = hash.match(/^#\/courses\/([^/]+)\/ask\/([^/]+)$/) ?? []
+  if (conversationId) {
+    return (
+      <Suspense fallback={<Card wide>Loading…</Card>}>
+        <Ask key={conversationId} courseId={askCourseId} conversationId={conversationId} />
       </Suspense>
     )
   }
