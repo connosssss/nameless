@@ -1,10 +1,23 @@
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { useEffect, useState, type FormEvent } from 'react';
-import { answerParts, askQuestion, citedPassages, type Message, type Passage } from './answers';
+import {
+  answerParts,
+  askQuestion,
+  citedPassages,
+  readStatus,
+  type Message,
+  type Passage,
+} from './answers';
 import { api, errorText } from './api';
 import { placeLabel } from './files';
 import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
+
+const coverageLabels = {
+  full: 'Fully covered in files',
+  partial: 'Partially covered in files',
+  none: 'Not covered in files',
+};
 
 export default function Ask({ courseId, conversationId }: { courseId: string; conversationId: string }) {
   const path = `/api/courses/${courseId}/conversations/${conversationId}`;
@@ -79,13 +92,20 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
 
 function Exchange({ courseId, message }: { courseId: string; message: Message }) {
   const cited = citedPassages(message);
+  const { coverage, missing, text: answer } = readStatus(message.answer);
   const link = ({ id, page, ord }: Passage) => `#/courses/${courseId}/files/${id}/${page}/${ord}`;
 
   return (
     <section className="grid gap-3 border-t border-line pt-4">
       <p className="wrap-anywhere">{message.question}</p>
+      {coverage && (
+        <div className="rounded-md border border-line px-3 py-2 text-sm wrap-anywhere">
+          <p className="font-medium text-heading">{coverageLabels[coverage]}</p>
+          {coverage !== 'full' && missing && <p>Not in your files: {missing}</p>}
+        </div>
+      )}
       <p className="whitespace-pre-wrap wrap-anywhere text-heading">
-        {answerParts(message.answer).map(({ text, math, numbers }, index) => {
+        {answerParts(answer).map(({ text, math, numbers }, index) => {
           if (math) return <Formula key={index} tex={text} block={math === 'block'} />;
           const passages = cited.filter(({ number }) => numbers.includes(number));
           if (!passages.length) return text;

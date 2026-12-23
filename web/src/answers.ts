@@ -11,6 +11,8 @@ export type Passage = {
 
 export type Message = { question: string; answer: string; passages: Passage[] };
 
+export type Coverage = 'full' | 'partial' | 'none';
+
 type Event = {
   passages?: Passage[];
   candidates?: {
@@ -29,6 +31,17 @@ const special = new RegExp(
   'gs',
 );
 
+const statusLine = /^\s*Status: (full|partial|none)\b[ .]*(?:[-–—:] *(.*))?(?:\n\s*|$)/i;
+
+export function readStatus(answer: string) {
+  const match = answer.match(statusLine);
+  return {
+    coverage: match?.[1].toLowerCase() as Coverage | undefined,
+    missing: match?.[2]?.trim(),
+    text: answer.slice(match?.[0].length ?? 0),
+  };
+}
+
 export function answerParts(answer: string): Part[] {
   const parts: Part[] = [];
   let end = 0;
@@ -45,7 +58,7 @@ export function answerParts(answer: string): Part[] {
 }
 
 export function citedPassages({ answer, passages }: Message) {
-  const numbers = new Set(answerParts(answer).flatMap(({ numbers }) => numbers));
+  const numbers = new Set(answerParts(readStatus(answer).text).flatMap(({ numbers }) => numbers));
   return passages.filter(({ number }) => numbers.has(number));
 }
 
@@ -81,10 +94,10 @@ export async function askQuestion(
         passages: passages ?? message.passages,
       };
     }
-    onChange(message);
+    if (message.answer.includes('\n')) onChange(message);
   }
 
-  if (finishReason !== 'STOP' || !message.answer.trim()) {
+  if (finishReason !== 'STOP' || !readStatus(message.answer).text.trim()) {
     throw new Error("The LLM didn't finish its answer. Try asking again");
   }
   return { ...message, passages: citedPassages(message) };
