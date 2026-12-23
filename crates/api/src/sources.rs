@@ -63,7 +63,8 @@ pub struct NewSource {
 
 #[derive(Deserialize)]
 pub struct SourceChange {
-    kind: String,
+    kind: Option<String>,
+    title: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -194,14 +195,23 @@ pub async fn update(
     Json(change): Json<SourceChange>,
 ) -> Result<StatusCode, ApiError> {
     
-    if !KINDS.contains(&change.kind.as_str()) {
+    if change.kind.as_deref().is_some_and(|kind| !KINDS.contains(&kind)) {
         return Err(ApiError::Invalid("That isn't a file type"));
+    }
+    let renamed = change.title.is_some();
+    let title = clean(change.title)?;
+    if renamed && title.is_none() {
+        return Err(ApiError::Invalid("A file needs a title"));
     }
 
     let source = own_source(&db, &user, &id).await?;
     db.execute(
-        "update sources set kind = $2 where id = $1",
-        &[&source.id, &change.kind],
+        "with changed as (
+           update sources set kind = coalesce($2, kind), title = coalesce($3, title) where id = $1
+         )
+         update chunks set embedding = null
+         where source_id = $1 and $3 <> (select title from sources where id = $1)",
+        &[&source.id, &change.kind, &title],
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)

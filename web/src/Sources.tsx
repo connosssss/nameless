@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
 import { accept, fileMime, fileTitle } from './files';
+import { prepareMeanings } from './meanings';
 import { Search } from './Search';
 import { Button, ErrorMessage, Field, Select, Title } from './ui';
 
@@ -38,6 +39,10 @@ export function Sources({ courseId }: { courseId: string }) {
     };
   }, [courseId]);
 
+  useEffect(() => {
+    if (sources) void prepareMeanings(courseId);
+  }, [courseId, sources]);
+
   async function refresh() {
     setSources(await api<Source[]>(`/api/courses/${courseId}/sources`));
   }
@@ -53,7 +58,7 @@ export function Sources({ courseId }: { courseId: string }) {
           <Title>Files</Title>
           <ul className="grid gap-2">
             {sources.map((source) => (
-              <SourceItem key={source.id} courseId={courseId} source={source} onDeleted={refresh} />
+              <SourceItem key={source.id} courseId={courseId} source={source} onChanged={refresh} />
             ))}
           </ul>
         </>
@@ -67,11 +72,11 @@ export function Sources({ courseId }: { courseId: string }) {
 function SourceItem({
   courseId,
   source,
-  onDeleted,
+  onChanged,
 }: {
   courseId: string;
   source: Source;
-  onDeleted: () => Promise<void>;
+  onChanged: () => Promise<void>;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -107,6 +112,22 @@ function SourceItem({
     }
   }
 
+  async function rename() {
+    const title = window.prompt('New name', source.title);
+    if (title === null) return;
+    setBusy(true);
+    setError('');
+
+    try {
+      await api(`/api/sources/${source.id}`, 'PATCH', { title });
+      await onChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
     if (!window.confirm(`Delete ${source.title}? This can't be undone.`)) return;
     setBusy(true);
@@ -114,7 +135,7 @@ function SourceItem({
 
     try {
       await api(`/api/sources/${source.id}`, 'DELETE');
-      await onDeleted();
+      await onChanged();
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -152,6 +173,7 @@ function SourceItem({
             </Button>
           </>
         )}
+        <Button variant="secondary" disabled={busy} onClick={rename}>Rename</Button>
         <Button variant="secondary" disabled={busy} onClick={remove}>Delete</Button>
       </div>
     </li>

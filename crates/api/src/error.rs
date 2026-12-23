@@ -11,6 +11,7 @@ pub enum ApiError {
     Conflict(&'static str),
     Busy(u32),
     LimitReached,
+    OutOfCredits,
     Internal,
 }
 
@@ -42,6 +43,10 @@ impl IntoResponse for ApiError {
             Self::LimitReached => (
                 StatusCode::TOO_MANY_REQUESTS,
                 "The LLM's daily limit is reached. It resets at midnight Pacific time",
+            ),
+            Self::OutOfCredits => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "The LLM's paid credits have run out. Add more in Google AI Studio",
             ),
             Self::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong"),
         };

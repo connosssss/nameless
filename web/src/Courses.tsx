@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
+import { Conversations } from './Conversations';
 import { Sources } from './Sources';
 import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
 
@@ -123,6 +124,7 @@ function CoursePage({ course, onDeleted }: { course?: Course; onDeleted: () => v
         <>
           <Title>{course.name}</Title>
           <CourseDetails course={course} />
+          <Conversations courseId={course.id} />
           <Sources courseId={course.id} />
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <Button variant="secondary" disabled={busy} onClick={() => remove(course)}>
