@@ -96,11 +96,11 @@ async fn fetch_jwks(auth_url: &str) -> worker::Result<JwkSet> {
     response.json().await
 }
 
-fn key_id(token: &str) -> Result<String, AuthError> {
+pub(crate) fn key_id(token: &str) -> Result<String, AuthError> {
     decode_header(token).ok().filter(|header| header.alg == Algorithm::EdDSA).and_then(|header| header.kid).ok_or(AuthError::Unauthorized)
 }
 
-fn verify(token: &str, kid: &str, keys: &JwkSet, origin: &str) -> Result<User, AuthError> {
+pub(crate) fn verify(token: &str, kid: &str, keys: &JwkSet, origin: &str) -> Result<User, AuthError> {
     let jwk = keys.find(kid).ok_or(AuthError::Unauthorized)?;
     let key = DecodingKey::from_jwk(jwk).map_err(|_| AuthError::Unavailable)?;
 

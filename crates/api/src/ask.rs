@@ -182,7 +182,7 @@ fn clean_question(question: &str) -> Result<String, ApiError> {
 async fn recent(db: &Client, course_id: &Uuid, id: &Uuid) -> Result<Vec<Exchange>, ApiError> {
     let rows = db
         .query(
-            r"select m.question, regexp_replace(m.answer, ' ?(?<!sqrt)\[\d+(, ?\d+)*\]', '', 'g') as answer
+            r"select m.question, regexp_replace(m.answer, ' ?(?<!\w)\[\d+(, ?\d+)*\]', '', 'g') as answer
               from messages m join conversations c on c.id = m.conversation_id
               where c.id = $1 and c.course_id = $2
               order by m.created_at desc limit $3",
