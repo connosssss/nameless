@@ -6,6 +6,7 @@ mod db;
 mod error;
 mod llm;
 mod map;
+mod pick;
 mod sources;
 mod storage;
 #[cfg(test)]

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from './api';
-import { placeLabel } from './files';
+import { filePath, placeLabel } from './files';
 import { ErrorMessage, Field } from './ui';
 
 type Result = {
   id: string;
+  folder: string;
   title: string;
   mime: string;
   page: number;
@@ -64,7 +65,7 @@ export function Search({ courseId }: { courseId: string }) {
                 href={`#/courses/${courseId}/files/${result.id}/${result.page}/${result.ord}`}
                 className="block rounded-md border border-line px-3 py-2.5 hover:border-body"
               >
-                <span className="block wrap-anywhere text-heading">{result.title}</span>
+                <span className="block wrap-anywhere text-heading">{filePath(result)}</span>
                 <span className="block wrap-anywhere text-sm">
                   {[placeLabel(result.mime, result.page), result.heading].filter(Boolean).join(' · ')}
                 </span>

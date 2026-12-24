@@ -12,20 +12,20 @@ use crate::{
     storage::Storage,
 };
 
-const KINDS: [&str; 4] = ["general", "reading", "notes", "exam_example"];
-const MIMES: [&str; 11] = [
-    "application/pdf",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.ms-excel",
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-    "text/plain",
-    "text/markdown",
-    "text/csv",
+const MIMES: [(&str, &str); 11] = [
+    ("application/pdf", "pdf"),
+    ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+    ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+    ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+    ("application/vnd.ms-excel", "xls"),
+    ("image/png", "png"),
+    ("image/jpeg", "jpg"),
+    ("image/webp", "webp"),
+    ("text/plain", "txt"),
+    ("text/markdown", "md"),
+    ("text/csv", "csv"),
 ];
+const MAX_FOLDER_CHARS: usize = 500;
 const MAX_BYTES: i64 = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES: i64 = 9_700_000_000;
 const PURGE_BATCH: i64 = 40;
@@ -34,7 +34,7 @@ const PURGE_BATCH: i64 = 40;
 #[serde(rename_all = "camelCase")]
 pub struct Source {
     id: Uuid,
-    kind: String,
+    folder: String,
     title: String,
     bytes: i64,
     status: String,
@@ -46,7 +46,7 @@ impl From<Row> for Source {
     fn from(row: Row) -> Self {
         Self {
             id: row.get("id"),
-            kind: row.get("kind"),
+            folder: row.get("folder"),
             title: row.get("title"),
             bytes: row.get("bytes"),
             status: row.get("status"),
@@ -58,6 +58,7 @@ impl From<Row> for Source {
 
 #[derive(Deserialize)]
 pub struct NewSource {
+    folder: Option<String>,
     title: String,
     mime: String,
     bytes: i64,
@@ -66,7 +67,7 @@ pub struct NewSource {
 
 #[derive(Deserialize)]
 pub struct SourceChange {
-    kind: Option<String>,
+    folder: Option<String>,
     title: Option<String>,
 }
 
@@ -90,7 +91,7 @@ pub async fn list(
     let course_id = own_course(&db, &user, &course_id).await?;
     let rows = db
         .query(
-            "select s.id, s.kind, s.title, s.bytes, s.status, s.error,
+            "select s.id, s.folder, s.title, s.bytes, s.status, s.error,
                     (select count(*) from chunks c
                      where c.source_id = s.id and c.embedding is null) as without_meaning
              from sources s where s.course_id = $1 order by s.created_at desc",
@@ -108,7 +109,8 @@ pub async fn register(
     Json(new): Json<NewSource>,
 ) -> Result<(StatusCode, Json<Upload>), ApiError> {
     let title = clean(Some(new.title))?.ok_or(ApiError::Invalid("A file needs a title"))?;
-    if !MIMES.contains(&new.mime.as_str()) {
+    let folder = new.folder.as_deref().map(clean_folder).transpose()?;
+    if !MIMES.iter().any(|(mime, _)| *mime == new.mime) {
         return Err(ApiError::Invalid("That type of file doesn't work yet"));
     }
     if new.bytes < 1 {
@@ -127,10 +129,11 @@ pub async fn register(
     
     let row = tx
         .query_opt(
-            "insert into sources (course_id, title, storage_key, mime, bytes, sha256)
-             values ($1, $2, 'sources/' || gen_random_uuid(), $3, $4, $5)
+            "insert into sources (course_id, title, storage_key, mime, bytes, sha256, folder)
+             values ($1, $2, 'sources/' || gen_random_uuid(), $3, $4, $5, coalesce($6, ''))
              on conflict (course_id, sha256) do update
                set title = excluded.title, mime = excluded.mime,
+                   folder = coalesce($6, sources.folder),
                    status = 'uploading', error = null, page_count = null
                where sources.status in ('uploading', 'failed')
                  and sources.bytes = excluded.bytes
@@ -138,7 +141,7 @@ pub async fn register(
                (select coalesce(sum(bytes), 0)::bigint from sources
                 where (course_id, sha256) <> ($1, $5))
                + (select coalesce(sum(bytes), 0)::bigint from deleted_files) as other_bytes",
-            &[&course_id, &title, &new.mime, &new.bytes, &new.sha256],
+            &[&course_id, &title, &new.mime, &new.bytes, &new.sha256, &folder],
         )
         .await?
         .ok_or(ApiError::Conflict("This file is already in the course"))?;
@@ -199,10 +202,7 @@ pub async fn update(
     Path(id): Path<String>,
     Json(change): Json<SourceChange>,
 ) -> Result<StatusCode, ApiError> {
-    
-    if change.kind.as_deref().is_some_and(|kind| !KINDS.contains(&kind)) {
-        return Err(ApiError::Invalid("That isn't a file type"));
-    }
+    let folder = change.folder.as_deref().map(clean_folder).transpose()?;
     let renamed = change.title.is_some();
     let title = clean(change.title)?;
     if renamed && title.is_none() {
@@ -212,11 +212,11 @@ pub async fn update(
     let source = own_source(&db, &user, &id).await?;
     db.execute(
         "with changed as (
-           update sources set kind = coalesce($2, kind), title = coalesce($3, title) where id = $1
+           update sources set folder = coalesce($2, folder), title = coalesce($3, title) where id = $1
          )
          update chunks set embedding = null
          where source_id = $1 and $3 <> (select title from sources where id = $1)",
-        &[&source.id, &change.kind, &title],
+        &[&source.id, &folder, &title],
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -258,6 +258,34 @@ pub async fn purge_deleted(env: &Env) -> Result<(), ApiError> {
         }
     }
     Ok(())
+}
+
+pub(crate) fn clean_folder(folder: &str) -> Result<String, ApiError> {
+    let names: Vec<String> = folder
+        .split(['/', '\\'])
+        .map(|name| name.replace(char::is_control, " "))
+        .map(|name| name.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|name| !name.is_empty())
+        .collect();
+    if names.iter().any(|name| name == "." || name == "..") {
+        return Err(ApiError::Invalid("That folder name can't be used"));
+    }
+    let folder = names.join("/");
+    if folder.chars().count() > MAX_FOLDER_CHARS {
+        return Err(ApiError::Invalid("That folder's path is too long"));
+    }
+    Ok(folder)
+}
+
+pub(crate) fn full_path(folder: &str, title: &str, mime: &str) -> String {
+    let mut path = if folder.is_empty() { title.to_string() } else { format!("{folder}/{title}") };
+    if let Some((_, ending)) = MIMES.iter().find(|(known, _)| *known == mime) {
+        let ending = format!(".{ending}");
+        if !title.to_lowercase().ends_with(&ending) {
+            path.push_str(&ending);
+        }
+    }
+    path
 }
 
 pub struct StoredSource {

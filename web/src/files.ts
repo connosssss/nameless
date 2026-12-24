@@ -43,3 +43,27 @@ export function fileMime(name: string) {
 export function fileTitle(name: string) {
   return name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || name;
 }
+
+export function filePath({ folder, title }: { folder?: string; title: string }) {
+  return folder ? `${folder}/${title}` : title;
+}
+
+export type Folder<T> = { name: string; folders: Folder<T>[]; files: T[] };
+
+export function folderTree<T extends { folder: string }>(files: T[]) {
+  const top: Folder<T> = { name: '', folders: [], files: [] };
+  for (const file of files) {
+    let folder = top;
+    for (const name of file.folder.split('/').filter(Boolean)) {
+      let inner = folder.folders.find((other) => other.name === name);
+      if (!inner) {
+        inner = { name, folders: [], files: [] };
+        folder.folders.push(inner);
+        folder.folders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      }
+      folder = inner;
+    }
+    folder.files.push(file);
+  }
+  return top;
+}

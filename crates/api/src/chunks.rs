@@ -221,7 +221,8 @@ pub async fn search(
                  from started
                ),
                pages as not materialized (
-                 select s.id, s.title, s.mime, c.page, c.ord, c.heading, c.content, c.search, c.embedding
+                 select s.id, s.folder, s.title, s.mime, c.page, c.ord, c.heading, c.content, c.search,
+                        c.embedding
                  from chunks c join sources s on s.id = c.source_id
                  where s.course_id = $1
                ),
@@ -287,11 +288,12 @@ pub async fn search(
                  order by rank desc, id, page, ord limit $3
                ),
                hits as (
-                 select r.*, p.title, p.mime, p.heading, p.content
+                 select r.*, p.folder, p.title, p.mime, p.heading, p.content
                  from ranked r join pages p using (id, page, ord)
                )
                select coalesce(json_agg(json_build_object(
-                 'id', id, 'title', title, 'mime', mime, 'page', page, 'ord', ord, 'heading', heading,
+                 'id', id, 'folder', folder, 'title', title, 'mime', mime, 'page', page, 'ord', ord,
+                 'heading', heading,
                  'snippet', ts_headline('english', content, query,
                    'MaxFragments=2, MaxWords=24, MinWords=10, FragmentDelimiter=" … ", StartSel='
                    || chr(2) || ', StopSel=' || chr(3))

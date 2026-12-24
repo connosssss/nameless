@@ -10,7 +10,7 @@ import {
   type Passage,
 } from './answers';
 import { api, errorText, request } from './api';
-import { placeLabel } from './files';
+import { filePath, placeLabel } from './files';
 import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
 
 type Event = {
@@ -145,7 +145,7 @@ function Exchange({ courseId, message, writing = false }: ExchangeProps) {
           {cited.map((passage) => (
             <li key={passage.number}>
               <a href={link(passage)} className="wrap-anywhere underline hover:text-heading">
-                {[`[${passage.number}] ${passage.title}`, placeLabel(passage.mime, passage.page)]
+                {[`[${passage.number}] ${filePath(passage)}`, placeLabel(passage.mime, passage.page)]
                   .filter(Boolean)
                   .join(' · ')}
               </a>

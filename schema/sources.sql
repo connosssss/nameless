@@ -1,8 +1,8 @@
 create table sources (
   id            uuid primary key default gen_random_uuid(),
   course_id     uuid not null references courses (id) on delete restrict,
-  kind          text not null default 'general'
-                check (kind in ('general', 'reading', 'notes', 'exam_example')),
+  folder        text not null default ''
+                check (folder = '' or folder !~ '(^|/)(/|$)'),
   title         text not null check (btrim(title) <> ''),
   storage_key   text not null unique check (storage_key <> ''),
   mime          text not null check (mime <> ''),

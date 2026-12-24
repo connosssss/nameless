@@ -1,21 +1,11 @@
-use uuid::Uuid;
-
-use crate::ask::{passage_text, prompt, Exchange, Passage};
+use crate::ask::{passage_text, prompt, Exchange};
 
 #[test]
 fn passages_are_numbered_and_marked_when_unsure() {
-    let passage = Passage {
-        number: 2,
-        id: Uuid::nil(),
-        title: "Midterm".into(),
-        mime: "application/pdf".into(),
-        page: 3,
-        ord: 0,
-    };
-    assert_eq!(passage_text(&passage, None, "ATP", "file"), "[2] Midterm\nATP\n\n");
+    assert_eq!(passage_text(2, "Midterm.pdf", None, "ATP", "file"), "[2] Midterm.pdf\nATP\n\n");
     assert_eq!(
-        passage_text(&passage, Some("Cells"), "ATP", "rough"),
-        "[2] Midterm, Cells (may be misread)\nATP\n\n"
+        passage_text(2, "Exams/2024/Midterm.pdf", Some("Cells"), "ATP", "rough"),
+        "[2] Exams/2024/Midterm.pdf, Cells (may be misread)\nATP\n\n"
     );
 }
 

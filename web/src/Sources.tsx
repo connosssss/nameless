@@ -1,25 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { api, errorText } from './api';
-import { accept, fileMime, fileTitle } from './files';
+import { accept, fileMime, fileTitle, folderTree, type Folder } from './files';
 import { prepareMeanings } from './meanings';
 import { Search } from './Search';
-import { Button, ErrorMessage, Field, Select, Title } from './ui';
+import { Button, ErrorMessage, Field, Title } from './ui';
 
 type Source = {
   id: string;
-  kind: string;
+  folder: string;
   title: string;
   bytes: number;
   status: 'uploading' | 'processing' | 'ready' | 'failed';
   error: string | null;
   withoutMeaning: number;
-};
-
-const kinds: Record<string, string> = {
-  general: 'General',
-  reading: 'Reading or slides',
-  notes: 'Notes',
-  exam_example: 'Example exam',
 };
 
 const maxBytes = 100 * 1024 * 1024;
@@ -63,6 +56,7 @@ export function Sources({ courseId }: { courseId: string }) {
 
   if (error) return <ErrorMessage>{error}</ErrorMessage>;
   if (!sources) return <p>Loading files…</p>;
+  const folders = [...new Set(sources.map(({ folder }) => folder))].filter(Boolean).sort();
 
   return (
     <>
@@ -70,22 +64,67 @@ export function Sources({ courseId }: { courseId: string }) {
         <>
           <Search courseId={courseId} />
           <Title>Files</Title>
-          <ul className="grid gap-2">
-            {sources.map((source) => (
+          <FolderFiles
+            folder={folderTree(sources)}
+            item={(source) => (
               <SourceItem
                 key={source.id}
                 courseId={courseId}
                 source={source}
+                folders={folders}
                 meaningFailed={meaningFailed}
                 isWaiting={waiting.includes(source.id)}
                 onChanged={refresh}
               />
-            ))}
-          </ul>
+            )}
+          />
         </>
       )}
       <Title>Add Files</Title>
-      <UploadForm courseId={courseId} onChanged={refresh} onWaiting={setWaiting} />
+      <UploadForm courseId={courseId} folders={folders} onChanged={refresh} onWaiting={setWaiting} />
+    </>
+  );
+}
+
+function FolderFiles({
+  folder: { folders, files },
+  item,
+}: {
+  folder: Folder<Source>;
+  item: (source: Source) => ReactNode;
+}) {
+  return (
+    <ul className="grid gap-2">
+      {folders.map((folder) => (
+        <li key={folder.name}>
+          <details open>
+            <summary className="cursor-pointer py-1 wrap-anywhere text-heading">{folder.name}</summary>
+            <div className="mt-1 border-l border-line pl-3">
+              <FolderFiles folder={folder} item={item} />
+            </div>
+          </details>
+        </li>
+      ))}
+      {files.map(item)}
+    </ul>
+  );
+}
+
+function FolderField({ folders, ...props }: ComponentProps<typeof Field> & { folders: string[] }) {
+  const id = useId();
+  return (
+    <>
+      <Field
+        name="folder"
+        list={id}
+        maxLength={500}
+        autoComplete="off"
+        placeholder="Exams/2024"
+        {...props}
+      />
+      <datalist id={id}>
+        {folders.map((folder) => <option key={folder} value={folder} />)}
+      </datalist>
     </>
   );
 }
@@ -93,34 +132,21 @@ export function Sources({ courseId }: { courseId: string }) {
 function SourceItem({
   courseId,
   source,
+  folders,
   meaningFailed,
   isWaiting,
   onChanged,
 }: {
   courseId: string;
   source: Source;
+  folders: string[];
   meaningFailed: boolean;
   isWaiting: boolean;
   onChanged: () => Promise<void>;
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [kind, setKind] = useState(source.kind);
-
-  async function changeKind(next: string) {
-    setKind(next);
-    setBusy(true);
-    setError('');
-
-    try {
-      await api(`/api/sources/${source.id}`, 'PATCH', { kind: next });
-    } catch (e) {
-      setKind(kind);
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [moving, setMoving] = useState(false);
 
   async function open() {
     const tab = window.open('', '_blank');
@@ -137,14 +163,23 @@ function SourceItem({
     }
   }
 
-  async function rename() {
+  function rename() {
     const title = window.prompt('New name', source.title);
-    if (title === null) return;
+    if (title !== null) void change({ title });
+  }
+
+  function move(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void change({ folder: new FormData(event.currentTarget).get('folder') as string });
+  }
+
+  async function change(changes: { title: string } | { folder: string }) {
     setBusy(true);
     setError('');
 
     try {
-      await api(`/api/sources/${source.id}`, 'PATCH', { title });
+      await api(`/api/sources/${source.id}`, 'PATCH', changes);
+      setMoving(false);
       await onChanged();
     } catch (e) {
       setError(errorText(e));
@@ -176,18 +211,8 @@ function SourceItem({
           {isWaiting ? 'Waiting to be read. Keep this page open' : statusText(source, meaningFailed)}
         </span>
       </div>
-      <Select
-        label="Type (optional)"
-        value={kind}
-        disabled={busy}
-        onChange={(e) => void changeKind(e.target.value)}
-      >
-        {Object.entries(kinds).map(([value, label]) => (
-          <option key={value} value={value}>{label}</option>
-        ))}
-      </Select>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      <div className="flex gap-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
         {source.status !== 'uploading' && (
           <>
             <Button variant="secondary" onClick={open}>Open</Button>
@@ -202,18 +227,39 @@ function SourceItem({
           </>
         )}
         <Button variant="secondary" disabled={busy} onClick={rename}>Rename</Button>
+        <Button
+          variant="secondary"
+          disabled={busy}
+          aria-expanded={moving}
+          onClick={() => setMoving(!moving)}
+        >
+          Move
+        </Button>
         <Button variant="secondary" disabled={busy} onClick={remove}>Delete</Button>
       </div>
+      {moving && (
+        <form className="grid gap-2" onSubmit={move}>
+          <FolderField
+            label={source.folder ? 'Move to (leave empty for no folder)' : 'Move to'}
+            folders={folders.filter((folder) => folder !== source.folder)}
+            required={!source.folder}
+            autoFocus
+          />
+          <Button type="submit" disabled={busy}>Move file</Button>
+        </form>
+      )}
     </li>
   );
 }
 
 function UploadForm({
   courseId,
+  folders,
   onChanged,
   onWaiting,
 }: {
   courseId: string;
+  folders: string[];
   onChanged: () => Promise<void>;
   onWaiting: (ids: string[]) => void;
 }) {
@@ -230,7 +276,9 @@ function UploadForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const files = new FormData(form).getAll('file') as File[];
+    const data = new FormData(form);
+    const files = data.getAll('file') as File[];
+    const folder = data.get('folder') as string;
     const { signal } = left.current!;
     const isOne = files.length === 1;
     const failed = (name: string, e: unknown) =>
@@ -242,7 +290,7 @@ function UploadForm({
     const added: { id: string; name: string }[] = [];
     for (const [index, file] of files.entries()) {
       try {
-        const id = await addFile(courseId, file, (text) => show(index, files.length, file.name, text));
+        const id = await addFile(courseId, folder, file, (text) => show(index, files.length, file.name, text));
         added.push({ id, name: file.name });
       } catch (e) {
         failed(file.name, e);
@@ -274,6 +322,7 @@ function UploadForm({
   return (
     <form className="grid gap-4" onSubmit={submit}>
       <Field label="Files" name="file" type="file" accept={accept} multiple required />
+      <FolderField label="Folder (optional)" folders={folders} />
       {errors.map((error, index) => <ErrorMessage key={index}>{error}</ErrorMessage>)}
       <p role="status" className="wrap-anywhere empty:hidden">{progress}</p>
       <Button type="submit" disabled={progress !== ''}>Add files</Button>
@@ -281,7 +330,12 @@ function UploadForm({
   );
 }
 
-async function addFile(courseId: string, file: File, onProgress: (text: string) => void) {
+async function addFile(
+  courseId: string,
+  folder: string,
+  file: File,
+  onProgress: (text: string) => void,
+) {
   onProgress('Checking the file…');
   const mime = fileMime(file.name);
   if (file.size > maxBytes) throw new Error('Files can be up to 100 MB');
@@ -290,6 +344,7 @@ async function addFile(courseId: string, file: File, onProgress: (text: string) 
     `/api/courses/${courseId}/sources`,
     'POST',
     {
+      folder: folder.trim() || undefined,
       title: fileTitle(file.name),
       mime,
       bytes: file.size,

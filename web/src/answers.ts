@@ -1,6 +1,7 @@
 export type Passage = {
   number: number;
   id: string;
+  folder?: string;
   title: string;
   mime: string;
   page: number;
