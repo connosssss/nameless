@@ -5,6 +5,7 @@ mod courses;
 mod db;
 mod error;
 mod llm;
+mod map;
 mod sources;
 mod storage;
 #[cfg(test)]
@@ -51,6 +52,9 @@ fn router(env: Env) -> Router {
             "/api/courses/{id}/conversations/{conversation_id}",
             get(ask::read).post(ask::save).delete(ask::delete),
         )
+        .route("/api/courses/{id}/map", get(map::read))
+        .route("/api/courses/{id}/links", post(map::link_files))
+        .route("/api/sources/{id}/concepts", post(map::find_concepts))
         .route("/api/read-images", post(llm::read_images))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
