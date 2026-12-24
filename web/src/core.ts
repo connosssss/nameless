@@ -1,3 +1,5 @@
+import type { Note } from './obsidian.ts';
+
 export type TextBlock =
   | { kind: 'heading'; level: number; text: string; ord?: number }
   | { kind: 'text'; text: string; ord?: number };
@@ -54,3 +56,4 @@ export const readPptx = (bytes: Uint8Array) => call<Office>('read_pptx', bytes);
 export const readSheet = (bytes: Uint8Array) => call<CoreSection[]>('read_sheet', bytes);
 export const chunkSections = (sections: Piece[][]) => call<Chunk[][]>('chunk_sections', sections);
 export const readPlain = (text: string) => call<TextBlock[]>('read_plain', text);
+export const zipNotes = (notes: Note[]) => call<Uint8Array<ArrayBuffer>>('zip_notes', notes);

@@ -1,5 +1,5 @@
-import type { Chunk, Piece, TextBlock } from './core';
-import { placeLabel } from './files';
+import type { Chunk, Piece, TextBlock } from './core.ts';
+import { placeLabel } from './files.ts';
 
 export type ImageBlock = {
   kind: 'image';
