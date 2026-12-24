@@ -1,8 +1,9 @@
 @import 'tailwindcss';
 
-/* Colors, used as bg-page, text-body, text-heading, border-line, text-danger and text-accent. */
+/* Colors, used as bg-page, bg-pane, text-body, text-heading, border-line, text-danger and text-accent. */
 @theme inline {
   --color-page: var(--page);
+  --color-pane: var(--pane);
   --color-body: var(--body);
   --color-heading: var(--heading);
   --color-line: var(--line);
@@ -13,6 +14,7 @@
 :root {
   color-scheme: light dark;
   --page: #fff;
+  --pane: #f6f5f8;
   --body: #6b6375;
   --heading: #08060d;
   --line: #e5e4e7;
@@ -23,10 +25,25 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #16171d;
+    --pane: #0f1014;
     --body: #9ca3af;
     --heading: #f3f4f6;
     --line: #2e303a;
     --danger: #f97066;
     --accent: #a78bfa;
+  }
+}
+
+@layer base {
+  :root {
+    scrollbar-color: color-mix(in srgb, var(--body) 40%, transparent) transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
   }
 }

@@ -133,8 +133,8 @@ export default function CourseMap({ courseId }: { courseId: string }) {
         <p role="status" className="wrap-anywhere empty:hidden">{progress}</p>
         {unfinished.length > 0 && (
           <p className="wrap-anywhere">
-            Not finished reading, so not updated here: {unfinished.join(', ')}. Press Finish on the
-            course page.
+            Not finished reading, so not updated here: {unfinished.join(', ')}. Open them on the
+            course page to finish.
           </p>
         )}
         {cut.length > 0 && (

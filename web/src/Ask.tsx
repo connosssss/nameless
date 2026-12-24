@@ -1,6 +1,5 @@
-import katex from 'katex';
 import 'katex/dist/katex.min.css';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   answerParts,
   checkedStatus,
@@ -11,7 +10,8 @@ import {
 } from './answers';
 import { api, errorText, request } from './api';
 import { filePath, placeLabel } from './files';
-import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
+import { formulaHtml } from './formula';
+import { ErrorMessage, Icon } from './ui';
 
 type Event = {
   passages?: Passage[];
@@ -32,7 +32,21 @@ const unlinkedNotes = {
   none: 'This answer has no links to your files.',
 };
 
-export default function Ask({ courseId, conversationId }: { courseId: string; conversationId: string }) {
+const coverageDots = {
+  full: 'bg-accent',
+  partial: 'border-2 border-accent',
+  none: 'border-2 border-body',
+};
+
+export default function Ask({
+  courseId,
+  conversationId,
+  onSaved,
+}: {
+  courseId: string;
+  conversationId: string;
+  onSaved: () => Promise<void>;
+}) {
   const path = `/api/courses/${courseId}/conversations/${conversationId}`;
   const [messages, setMessages] = useState<Message[]>();
   const [saved, setSaved] = useState(false);
@@ -40,6 +54,13 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const scroller = useRef<HTMLDivElement>(null);
+  const isAtEnd = useRef(true);
+
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (box && isAtEnd.current) box.scrollTop = box.scrollHeight;
+  }, [messages, reply, error]);
 
   useEffect(() => {
     let ignore = false;
@@ -60,52 +81,90 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = typed.trim();
-    if (!question) return;
+    if (!question || busy) return;
+    let isAnswered = false;
+    isAtEnd.current = true;
     setBusy(true);
     setError('');
+    setTyped('');
     setReply({ question, answer: '', passages: [] });
 
     try {
       const message = await askQuestion(courseId, conversationId, question, setReply);
       setMessages((messages) => [...(messages ?? []), message]);
       setReply(undefined);
-      setTyped('');
+      isAnswered = true;
       await api(path, 'POST', { ...message, followUp: saved }).catch((e) => {
         throw new Error(`This answer wasn't saved. ${errorText(e)}`);
       });
       setSaved(true);
+      if (!saved) onSaved().catch(() => {});
     } catch (e) {
       setError(errorText(e));
+      if (!isAnswered) setTyped((typed) => typed || question);
     } finally {
       setBusy(false);
     }
   }
 
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.currentTarget.form!.requestSubmit();
+  }
+
+  function followEnd() {
+    const box = scroller.current!;
+    if (box.clientHeight) isAtEnd.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  }
+
+  const isNew = messages?.length === 0 && !reply;
+
   return (
-    <Card wide>
-      <TextLink href={`#/courses/${courseId}`}>Back to the course</TextLink>
-      <Title>Ask</Title>
-      {!messages && !error && <p>Loading…</p>}
-      {messages?.map((message, index) => (
-        <Exchange key={index} courseId={courseId} message={message} />
-      ))}
-      {reply && <Exchange courseId={courseId} message={reply} writing />}
-      {busy && !reply?.answer && <p role="status">Thinking…</p>}
-      {error && <ErrorMessage>{error}</ErrorMessage>}
+    <div className={`flex h-full flex-col ${isNew ? 'justify-center pb-[12vh]' : ''}`}>
+      <div
+        ref={scroller}
+        onScroll={followEnd}
+        className={`min-h-0 overflow-y-auto ${isNew ? '' : 'flex-1'}`}
+      >
+        <div className="mx-auto grid max-w-3xl gap-12 px-6 py-8">
+          {!messages && !error && <p>Loading…</p>}
+          {messages?.map((message, index) => (
+            <Exchange key={index} courseId={courseId} message={message} />
+          ))}
+          {reply && <Exchange courseId={courseId} message={reply} writing />}
+          {busy && !reply?.answer && <p role="status" className="-mt-8">Thinking…</p>}
+          {error && <ErrorMessage>{error}</ErrorMessage>}
+        </div>
+      </div>
       {messages && (
-        <form className="grid gap-4" onSubmit={submit}>
-          <Field
-            label="Question"
-            maxLength={2000}
-            required
-            disabled={busy}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-          <Button type="submit" disabled={busy}>Ask</Button>
+        <form className="mx-auto w-full max-w-3xl px-4 pb-4" onSubmit={submit}>
+          <div className="flex items-end gap-2 rounded-xl border border-line bg-page p-2 focus-within:border-body">
+            <textarea
+              aria-label="Question"
+              placeholder="Ask a question"
+              className="field-sizing-content max-h-48 min-h-9 min-w-0 flex-1 resize-none px-2 py-1.5 text-heading outline-none placeholder:text-body"
+              rows={1}
+              maxLength={2000}
+              required
+              autoFocus={!document.activeElement?.matches('input')}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              onKeyDown={sendOnEnter}
+            />
+            <button
+              type="submit"
+              aria-label="Ask"
+              title="Ask"
+              disabled={busy || !typed.trim()}
+              className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg bg-heading text-page hover:opacity-90 disabled:cursor-default disabled:bg-heading/10 disabled:text-body disabled:hover:opacity-100"
+            >
+              <Icon name="send" />
+            </button>
+          </div>
         </form>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -113,42 +172,51 @@ type ExchangeProps = { courseId: string; message: Message; writing?: boolean };
 
 function Exchange({ courseId, message, writing = false }: ExchangeProps) {
   const cited = citedPassages(message);
+  const citedFiles = [...new Set(cited.map(({ id }) => id))].map((id) =>
+    cited.filter((passage) => passage.id === id),
+  );
   const status = writing ? readStatus(message.answer) : checkedStatus(message);
   const { coverage, missing, text: answer } = status;
   const link = ({ id, page, ord }: Passage) => `#/courses/${courseId}/files/${id}/${page}/${ord}`;
 
   return (
-    <section className="grid gap-3 border-t border-line pt-4">
-      <p className="wrap-anywhere">{message.question}</p>
+    <section className="grid min-w-0 gap-4">
+      <h2 className="rounded-xl bg-heading/7 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere text-heading">
+        {message.question}
+      </h2>
       {coverage && (
-        <div className="rounded-md border border-line px-3 py-2 text-sm wrap-anywhere">
-          <p className="font-medium text-heading">{coverageLabels[coverage]}</p>
-          {coverage !== 'full' && (missing || !writing) && (
-            <p>{missing ? `Not in your files: ${missing}` : unlinkedNotes[coverage]}</p>
-          )}
+        <div className="flex gap-2 text-sm wrap-anywhere">
+          <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${coverageDots[coverage]}`} />
+          <div className="min-w-0">
+            <p>{coverageLabels[coverage]}</p>
+            {coverage !== 'full' && (missing || !writing) && (
+              <p>{missing ? `Not in your files: ${missing}` : unlinkedNotes[coverage]}</p>
+            )}
+          </div>
         </div>
       )}
-      <p className="whitespace-pre-wrap wrap-anywhere text-heading">
+      <p className="leading-7 whitespace-pre-wrap wrap-anywhere text-heading">
         {answerParts(answer).map(({ text, math, numbers }, index) => {
-          if (math) return <Formula key={index} tex={text} block={math === 'block'} />;
+          if (math) return <Formula key={index} tex={text} block={math === 'block'} answer={answer} />;
           const passages = cited.filter(({ number }) => numbers.includes(number));
           if (!passages.length) return text;
           return passages.map((passage) => (
-            <a key={`${index}/${passage.number}`} href={link(passage)} className="underline">
+            <a key={`${index}/${passage.number}`} href={link(passage)} className="text-accent hover:underline">
               [{passage.number}]
             </a>
           ));
         })}
       </p>
       {cited.length > 0 && (
-        <ul className="grid gap-1 text-sm">
-          {cited.map((passage) => (
-            <li key={passage.number}>
-              <a href={link(passage)} className="wrap-anywhere underline hover:text-heading">
-                {[`[${passage.number}] ${filePath(passage)}`, placeLabel(passage.mime, passage.page)]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </a>
+        <ul className="grid gap-1 text-xs">
+          {citedFiles.map(([file, ...others]) => (
+            <li key={file.id} className="flex flex-wrap gap-x-2 gap-y-0.5">
+              <span className="min-w-0 wrap-anywhere">{filePath(file)}</span>
+              {[file, ...others].map((passage) => (
+                <a key={passage.number} href={link(passage)} className="hover:text-heading hover:underline">
+                  {`[${passage.number}] ${placeLabel(passage.mime, passage.page)}`.trim()}
+                </a>
+              ))}
             </li>
           ))}
         </ul>
@@ -157,8 +225,8 @@ function Exchange({ courseId, message, writing = false }: ExchangeProps) {
   );
 }
 
-function Formula({ tex, block }: { tex: string; block: boolean }) {
-  const html = katex.renderToString(tex, { displayMode: block, throwOnError: false });
+function Formula({ tex, block, answer }: { tex: string; block: boolean; answer: string }) {
+  const html = formulaHtml(tex, block, answer);
   return (
     <span
       className={block ? 'block overflow-x-auto overflow-y-hidden' : undefined}

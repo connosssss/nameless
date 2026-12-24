@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText } from './api';
 import { filePath, placeLabel } from './files';
-import { ErrorMessage, Field } from './ui';
+import { ErrorMessage } from './ui';
 
 type Result = {
   id: string;
@@ -17,8 +17,15 @@ type Result = {
 const typingPause = 150;
 const meaningPause = 450;
 
-export function Search({ courseId }: { courseId: string }) {
-  const [typed, setTyped] = useState('');
+export function Search({
+  courseId,
+  typed,
+  onTyped,
+}: {
+  courseId: string;
+  typed: string;
+  onTyped: (typed: string) => void;
+}) {
   const [found, setFound] = useState<{
     q: string;
     results: Result[];
@@ -49,24 +56,27 @@ export function Search({ courseId }: { courseId: string }) {
 
   return (
     <search className="grid gap-2">
-      <Field
-        label="Search your files"
+      <input
+        aria-label="Search your files"
+        placeholder="Search your files"
+        className="mx-1 min-w-0 rounded-md border border-line bg-page px-2.5 py-1.5 text-heading placeholder:text-body"
         type="search"
         maxLength={200}
         value={typed}
-        onChange={(e) => setTyped(e.target.value)}
+        onChange={(e) => onTyped(e.target.value)}
       />
+      {q && !found && <p className="px-2">Searching…</p>}
       {q && found?.error && <ErrorMessage>{found.error}</ErrorMessage>}
       {q && found && !found.error && (
-        <ul className="grid gap-2">
+        <ul className="grid gap-1">
           {found.results.map((result) => (
             <li key={`${result.id}/${result.page}/${result.ord}`}>
               <a
                 href={`#/courses/${courseId}/files/${result.id}/${result.page}/${result.ord}`}
-                className="block rounded-md border border-line px-3 py-2.5 hover:border-body"
+                className="block rounded-md px-2 py-1.5 hover:bg-heading/5"
               >
                 <span className="block wrap-anywhere text-heading">{filePath(result)}</span>
-                <span className="block wrap-anywhere text-sm">
+                <span className="block text-xs wrap-anywhere empty:hidden">
                   {[placeLabel(result.mime, result.page), result.heading].filter(Boolean).join(' · ')}
                 </span>
                 <Snippet text={result.snippet} />
@@ -74,7 +84,7 @@ export function Search({ courseId }: { courseId: string }) {
             </li>
           ))}
           {found.q === q && !found.results.length && (
-            <li>{found.searching ? 'Searching…' : 'Nothing found.'}</li>
+            <li className="px-2">{found.searching ? 'Searching…' : 'Nothing found.'}</li>
           )}
         </ul>
       )}
@@ -85,7 +95,7 @@ export function Search({ courseId }: { courseId: string }) {
 function Snippet({ text }: { text: string }) {
   const [start, ...marked] = text.replace(/^\\*#{1,6} /gm, '').split('\x02');
   return (
-    <span className="block wrap-anywhere text-sm">
+    <span className="mt-1 line-clamp-4 text-xs wrap-anywhere">
       {start}
       {marked.map((part, index) => {
         const [match, rest] = part.split('\x03');

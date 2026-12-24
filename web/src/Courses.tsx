@@ -1,12 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from './api';
-import { Conversations } from './Conversations';
-import { Sources } from './Sources';
+import { CoursePage, type Course, type CourseView } from './CoursePage';
 import { Button, Card, ErrorMessage, Field, TextLink, Title } from './ui';
 
-type Course = { id: string; name: string; code: string | null; term: string | null };
-
-export function Courses({ openId }: { openId?: string }) {
+export function Courses({ openId, view }: { openId?: string; view: CourseView }) {
   const [courses, setCourses] = useState<Course[]>();
   const [error, setError] = useState('');
 
@@ -27,11 +24,21 @@ export function Courses({ openId }: { openId?: string }) {
   if (!courses) return <Card>Loading…</Card>;
 
   if (openId) {
-    
+    const course = courses.find((course) => course.id === openId);
+    if (!course) {
+      return (
+        <Card>
+          <TextLink href="#">All courses</TextLink>
+          <p>Course not found.</p>
+        </Card>
+      );
+    }
+
     return (
       <CoursePage
         key={openId}
-        course={courses.find((course) => course.id === openId)}
+        course={course}
+        view={view}
         onRenamed={(renamed) =>
           setCourses((courses) => courses?.map((course) => (course.id === renamed.id ? renamed : course)))
         }
@@ -41,7 +48,6 @@ export function Courses({ openId }: { openId?: string }) {
         }}
       />
     );
-    
   }
 
   return (
@@ -99,76 +105,6 @@ function NewCourse({ onCreated }: { onCreated: (course: Course) => void }) {
       {error && <ErrorMessage>{error}</ErrorMessage>}
       <Button type="submit" disabled={busy}>Add course</Button>
     </form>
-  );
-}
-
-function CoursePage({
-  course,
-  onRenamed,
-  onDeleted,
-}: {
-  course?: Course;
-  onRenamed: (course: Course) => void;
-  onDeleted: () => void;
-}) {
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function rename(course: Course) {
-    const name = window.prompt('New name', course.name);
-    if (name === null) return;
-    setBusy(true);
-    setError('');
-
-    try {
-      onRenamed(await api<Course>(`/api/courses/${course.id}`, 'PATCH', { name }));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove(course: Course) {
-    if (!window.confirm(`Delete ${course.name} with all of its files and questions? This can't be undone.`)) return;
-    setBusy(true);
-    setError('');
-
-    try {
-      await api(`/api/courses/${course.id}`, 'DELETE');
-      onDeleted();
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card>
-      <TextLink href="#">All courses</TextLink>
-      {course ? (
-        <>
-          <Title onDoubleClick={() => rename(course)}>{course.name}</Title>
-          <CourseDetails course={course} />
-          <Button variant="secondary" onClick={() => (window.location.hash = `#/courses/${course.id}/map`)}>
-            Concept map
-          </Button>
-          <Conversations courseId={course.id} />
-          <Sources courseId={course.id} />
-          {error && <ErrorMessage>{error}</ErrorMessage>}
-          <div className="flex gap-2">
-            <Button variant="secondary" disabled={busy} onClick={() => rename(course)}>
-              Rename course
-            </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => remove(course)}>
-              Delete course
-            </Button>
-          </div>
-        </>
-      ) : (
-        <p>Course not found.</p>
-      )}
-    </Card>
   );
 }
 

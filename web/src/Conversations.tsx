@@ -1,33 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, errorText } from './api';
-import { Button, ErrorMessage, Title } from './ui';
+import { ErrorMessage, IconButton, PaneHeader } from './ui';
 
-type Conversation = { id: string; question: string };
+export type Conversation = { id: string; question: string };
 
-export function Conversations({ courseId }: { courseId: string }) {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+export function Conversations({
+  courseId,
+  conversations,
+  loadError,
+  openId,
+  onChanged,
+  onDeleted,
+}: {
+  courseId: string;
+  conversations?: Conversation[];
+  loadError: string;
+  openId?: string;
+  onChanged: () => Promise<void>;
+  onDeleted: (id: string) => void;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let ignore = false;
-    api<Conversation[]>(`/api/courses/${courseId}/conversations`).then(
-      (conversations) => !ignore && setConversations(conversations),
-      (e) => !ignore && setError(errorText(e)),
-    );
-
-    return () => {
-      ignore = true;
-    };
-  }, [courseId]);
-
-  async function remove({ id }: Conversation) {
+  async function remove({ id, question }: Conversation) {
+    if (!window.confirm(`Delete the chat "${question}"? This can't be undone.`)) return;
     setBusy(true);
     setError('');
 
     try {
       await api(`/api/courses/${courseId}/conversations/${id}`, 'DELETE');
-      setConversations((conversations) => conversations.filter((conversation) => conversation.id !== id));
+      onDeleted(id);
+      await onChanged();
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -37,37 +40,49 @@ export function Conversations({ courseId }: { courseId: string }) {
 
   return (
     <>
-      <Title>Ask</Title>
-      <Button
-        onClick={() => (window.location.hash = `#/courses/${courseId}/ask/${crypto.randomUUID()}`)}
-      >
-        Ask a question
-      </Button>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      {conversations.length > 0 && (
-        <ul className="grid min-w-0 gap-2">
-          {conversations.map((conversation) => (
-            <li key={conversation.id} className="flex min-w-0 gap-2">
+      <PaneHeader title="Chats">
+        <IconButton
+          icon="add"
+          label="New chat"
+          onClick={() => (window.location.hash = `#/courses/${courseId}/ask/${crypto.randomUUID()}`)}
+        />
+      </PaneHeader>
+      {(error || loadError) && (
+        <div className="px-2 py-1">
+          <ErrorMessage>{error || loadError}</ErrorMessage>
+        </div>
+      )}
+      {!conversations && !loadError && <p className="px-2 py-1">Loading chats…</p>}
+      {conversations?.length === 0 && <p className="px-2 py-1">Your questions will be listed here.</p>}
+      <ul>
+        {conversations?.map((conversation) => {
+          const isOpen = conversation.id === openId;
+          return (
+            <li
+              key={conversation.id}
+              className={`group flex items-center rounded-md ${isOpen ? 'bg-heading/8' : 'hover:bg-heading/5'}`}
+            >
               <a
                 href={`#/courses/${courseId}/ask/${conversation.id}`}
-                className="min-w-0 flex-1 truncate rounded-md border border-line px-3 py-2.5 text-heading hover:border-body"
+                title={conversation.question}
+                aria-current={isOpen ? 'page' : undefined}
+                className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
               >
                 {conversation.question}
               </a>
-              <div>
-                <Button
-                  variant="secondary"
-                  aria-label={`Delete ${conversation.question}`}
+              <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+                <IconButton
+                  icon="delete"
+                  size="small"
+                  label={`Delete ${conversation.question}`}
                   disabled={busy}
                   onClick={() => remove(conversation)}
-                >
-                  Delete
-                </Button>
+                />
               </div>
             </li>
-          ))}
-        </ul>
-      )}
+          );
+        })}
+      </ul>
     </>
   );
 }
