@@ -352,6 +352,33 @@ export class FileText {
   }
 }
 
+export function statusText({ sections, saved }: View) {
+  if (saved) return 'Saved and searchable';
+  if (!sections) return 'Reading the file…';
+  const images = sections.flatMap(({ blocks }) => blocks.filter((block) => block.kind === 'image'));
+  const done = images.filter((image) => image.state === 'done').length;
+  return done < images.length
+    ? `Reading images… ${done} of ${images.length} done. Keep this page open`
+    : 'Saving…';
+}
+
+export async function readFile(
+  sourceId: string,
+  left: AbortSignal,
+  onProgress: (text: string) => void,
+) {
+  const done = new AbortController();
+  let last: View | undefined;
+  const file = new FileText(sourceId, AbortSignal.any([left, done.signal]), (_, view) => {
+    last = view;
+    onProgress(statusText(view));
+  });
+  await file.load();
+  done.abort();
+  left.throwIfAborted();
+  if (!last?.saved) throw new Error(last?.error || "This file couldn't be read");
+}
+
 function fingerprint(chunks: Chunk[]) {
   return JSON.stringify(chunks.map(({ heading, content, by }) => [heading ?? null, content, by]));
 }
