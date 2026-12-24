@@ -21,7 +21,7 @@ export function Conversations({ courseId }: { courseId: string }) {
     };
   }, [courseId]);
 
-  async function remove({ id, question }: Conversation) {
+  async function remove({ id }: Conversation) {
     setBusy(true);
     setError('');
 
