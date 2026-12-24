@@ -150,6 +150,9 @@ function CoursePage({
         <>
           <Title onDoubleClick={() => rename(course)}>{course.name}</Title>
           <CourseDetails course={course} />
+          <Button variant="secondary" onClick={() => (window.location.hash = `#/courses/${course.id}/map`)}>
+            Concept map
+          </Button>
           <Conversations courseId={course.id} />
           <Sources courseId={course.id} />
           {error && <ErrorMessage>{error}</ErrorMessage>}
