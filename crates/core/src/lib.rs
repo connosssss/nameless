@@ -3,6 +3,7 @@ mod join;
 pub mod office;
 pub mod pdf;
 pub mod sheet;
+pub mod vault;
 #[cfg(test)]
 mod tests;
 

@@ -6,6 +6,7 @@ import { SignIn } from './SignIn'
 import { Card } from './ui'
 
 const Ask = lazy(() => import('./Ask'))
+const CourseMap = lazy(() => import('./CourseMap'))
 const SourceText = lazy(() => import('./SourceText'))
 
 export default function App() {
@@ -35,6 +36,14 @@ export default function App() {
     return (
       <Suspense fallback={<Card wide>Loading…</Card>}>
         <Ask key={conversationId} courseId={askCourseId} conversationId={conversationId} />
+      </Suspense>
+    )
+  }
+  const [, mapCourseId] = hash.match(/^#\/courses\/([^/]+)\/map$/) ?? []
+  if (mapCourseId) {
+    return (
+      <Suspense fallback={<Card wide>Loading…</Card>}>
+        <CourseMap key={mapCourseId} courseId={mapCourseId} />
       </Suspense>
     )
   }

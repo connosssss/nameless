@@ -4,6 +4,7 @@ mod join;
 mod office;
 mod pdf;
 mod sheet;
+mod vault;
 
 use std::io::{Cursor, Write};
 

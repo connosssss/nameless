@@ -8,8 +8,8 @@ export function Card({ wide = false, children }: { wide?: boolean; children: Rea
   )
 }
 
-export function Title({ children }: { children: ReactNode }) {
-  return <h1 className="text-3xl font-medium tracking-tight text-heading">{children}</h1>
+export function Title({ children, ...props }: ComponentProps<'h1'>) {
+  return <h1 className="text-3xl font-medium tracking-tight text-heading" {...props}>{children}</h1>
 }
 
 const buttonStyles = {

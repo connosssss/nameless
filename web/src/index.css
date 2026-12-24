@@ -1,12 +1,13 @@
 @import 'tailwindcss';
 
-/* Colors, used as bg-page, text-body, text-heading, border-line and text-danger. */
+/* Colors, used as bg-page, text-body, text-heading, border-line, text-danger and text-accent. */
 @theme inline {
   --color-page: var(--page);
   --color-body: var(--body);
   --color-heading: var(--heading);
   --color-line: var(--line);
   --color-danger: var(--danger);
+  --color-accent: var(--accent);
 }
 
 :root {
@@ -16,6 +17,7 @@
   --heading: #08060d;
   --line: #e5e4e7;
   --danger: #d92d20;
+  --accent: #7c3aed;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -25,5 +27,6 @@
     --heading: #f3f4f6;
     --line: #2e303a;
     --danger: #f97066;
+    --accent: #a78bfa;
   }
 }

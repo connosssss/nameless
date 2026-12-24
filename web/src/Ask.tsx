@@ -35,6 +35,7 @@ const unlinkedNotes = {
 export default function Ask({ courseId, conversationId }: { courseId: string; conversationId: string }) {
   const path = `/api/courses/${courseId}/conversations/${conversationId}`;
   const [messages, setMessages] = useState<Message[]>();
+  const [saved, setSaved] = useState(false);
   const [reply, setReply] = useState<Message>();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,11 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
   useEffect(() => {
     let ignore = false;
     api<Message[]>(path).then(
-      (messages) => !ignore && setMessages(messages),
+      (messages) => {
+        if (ignore) return;
+        setMessages(messages);
+        setSaved(messages.length > 0);
+      },
       (e) => !ignore && setError(errorText(e)),
     );
 
@@ -65,9 +70,10 @@ export default function Ask({ courseId, conversationId }: { courseId: string; co
       setMessages((messages) => [...(messages ?? []), message]);
       setReply(undefined);
       setTyped('');
-      await api(path, 'POST', message).catch((e) => {
+      await api(path, 'POST', { ...message, followUp: saved }).catch((e) => {
         throw new Error(`This answer wasn't saved. ${errorText(e)}`);
       });
+      setSaved(true);
     } catch (e) {
       setError(errorText(e));
     } finally {

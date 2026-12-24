@@ -106,6 +106,29 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
         body.push_str(piece);
     }
 
+    answer(env, body, "The LLM couldn't finish reading this image").await
+}
+
+pub async fn structured(
+    env: &Env,
+    instructions: &str,
+    text: &str,
+    schema: Value,
+    thinking: &str,
+) -> Result<String, ApiError> {
+    let body = json!({
+        "systemInstruction": { "parts": [{ "text": instructions }] },
+        "contents": [{ "role": "user", "parts": [{ "text": text }] }],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseJsonSchema": schema,
+            "thinkingConfig": { "thinkingLevel": thinking },
+        },
+    });
+    answer(env, body.to_string(), "The LLM couldn't finish its reply. Try again").await
+}
+
+async fn answer(env: &Env, body: String, unfinished: &'static str) -> Result<String, ApiError> {
     let reply = call(env, &model(env)?, "generateContent", body).await?.text().await?;
     let reply: Value = serde_json::from_str(&reply).map_err(|e| {
         worker::console_error!("The LLM's reply was not JSON: {e}");
@@ -114,7 +137,7 @@ async fn transcribe(env: &Env, images: &[&[u8]]) -> Result<String, ApiError> {
     let candidate = &reply["candidates"][0];
     if candidate["finishReason"] != "STOP" {
         worker::console_error!("The LLM stopped early: {} {}", candidate["finishReason"], reply["promptFeedback"]);
-        return Err(ApiError::Conflict("The LLM couldn't finish reading this image"));
+        return Err(ApiError::Conflict(unfinished));
     }
 
     let text: String = candidate["content"]["parts"]

@@ -1,4 +1,4 @@
-use notebook_core::{chunk, office, pdf, plain, sheet};
+use notebook_core::{chunk, office, pdf, plain, sheet, vault};
 use serde_wasm_bindgen::{from_value, to_value};
 use wasm_bindgen::prelude::*;
 
@@ -32,4 +32,10 @@ pub fn chunk_sections(sections: JsValue) -> Result<JsValue, JsError> {
 #[wasm_bindgen]
 pub fn read_plain(text: &str) -> Result<JsValue, JsError> {
     Ok(to_value(&plain(text))?)
+}
+
+#[wasm_bindgen]
+pub fn zip_notes(notes: JsValue) -> Result<Vec<u8>, JsError> {
+    let notes: Vec<vault::Note> = from_value(notes)?;
+    vault::zip(&notes).map_err(|e| JsError::new(&e))
 }

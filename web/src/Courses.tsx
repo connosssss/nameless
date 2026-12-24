@@ -32,6 +32,9 @@ export function Courses({ openId }: { openId?: string }) {
       <CoursePage
         key={openId}
         course={courses.find((course) => course.id === openId)}
+        onRenamed={(renamed) =>
+          setCourses((courses) => courses?.map((course) => (course.id === renamed.id ? renamed : course)))
+        }
         onDeleted={() => {
           setCourses((courses) => courses?.filter((course) => course.id !== openId));
           window.location.hash = '';
@@ -99,12 +102,35 @@ function NewCourse({ onCreated }: { onCreated: (course: Course) => void }) {
   );
 }
 
-function CoursePage({ course, onDeleted }: { course?: Course; onDeleted: () => void }) {
+function CoursePage({
+  course,
+  onRenamed,
+  onDeleted,
+}: {
+  course?: Course;
+  onRenamed: (course: Course) => void;
+  onDeleted: () => void;
+}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  async function rename(course: Course) {
+    const name = window.prompt('New name', course.name);
+    if (name === null) return;
+    setBusy(true);
+    setError('');
+
+    try {
+      onRenamed(await api<Course>(`/api/courses/${course.id}`, 'PATCH', { name }));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove(course: Course) {
-    if (!window.confirm(`Delete ${course.name}? This can't be undone.`)) return;
+    if (!window.confirm(`Delete ${course.name} with all of its files and questions? This can't be undone.`)) return;
     setBusy(true);
     setError('');
 
@@ -122,14 +148,22 @@ function CoursePage({ course, onDeleted }: { course?: Course; onDeleted: () => v
       <TextLink href="#">All courses</TextLink>
       {course ? (
         <>
-          <Title>{course.name}</Title>
+          <Title onDoubleClick={() => rename(course)}>{course.name}</Title>
           <CourseDetails course={course} />
+          <Button variant="secondary" onClick={() => (window.location.hash = `#/courses/${course.id}/map`)}>
+            Concept map
+          </Button>
           <Conversations courseId={course.id} />
           <Sources courseId={course.id} />
           {error && <ErrorMessage>{error}</ErrorMessage>}
-          <Button variant="secondary" disabled={busy} onClick={() => remove(course)}>
-            Delete course
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => rename(course)}>
+              Rename course
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => remove(course)}>
+              Delete course
+            </Button>
+          </div>
         </>
       ) : (
         <p>Course not found.</p>

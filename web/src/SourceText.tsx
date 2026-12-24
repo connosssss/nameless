@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isUnclear, type ImageBlock } from './blocks';
 import type { TextBlock } from './core';
-import { FileText, type View } from './fileText';
+import { FileText, statusText, type View } from './fileText';
 import { prepareMeanings } from './meanings';
 import { Button, Card, ErrorMessage, TextLink, Title } from './ui';
 
@@ -94,16 +94,6 @@ export default function SourceText({
       )}
     </Card>
   );
-}
-
-function statusText({ sections, saved }: View) {
-  if (saved) return 'Saved and searchable';
-  if (!sections) return 'Reading the file…';
-  const images = sections.flatMap(({ blocks }) => blocks.filter((block) => block.kind === 'image'));
-  const done = images.filter((image) => image.state === 'done').length;
-  return done < images.length
-    ? `Reading images… ${done} of ${images.length} done. Keep this page open`
-    : 'Saving…';
 }
 
 function ImageText({

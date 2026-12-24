@@ -62,10 +62,13 @@ pub struct Passage {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Message {
     question: String,
     answer: String,
     passages: Vec<Passage>,
+    #[serde(default)]
+    follow_up: bool,
 }
 
 pub(crate) struct Exchange {
@@ -152,17 +155,41 @@ pub async fn save(
     let saved = db
         .execute(
             "with own as (
-               insert into conversations (id, course_id) values ($1, $2)
+               insert into conversations (id, course_id)
+               select $1::uuid, $2::uuid where not $6::boolean
                on conflict (id) do update set course_id = excluded.course_id
                  where conversations.course_id = excluded.course_id
                returning id
+             ),
+             kept as (
+               select id from conversations
+               where id = $1 and course_id = $2 and $6 for key share
              )
              insert into messages (conversation_id, question, answer, passages)
-             select id, $3, $4, $5::text::jsonb from own",
-            &[&id, &course_id, &question, &answer, &passages],
+             select id, $3, $4, $5::text::jsonb
+             from (select id from own union all select id from kept) c",
+            &[&id, &course_id, &question, &answer, &passages, &message.follow_up],
         )
         .await?;
     if saved == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn delete(
+    user: User,
+    Db(db): Db,
+    Path((course_id, id)): Path<(String, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    let course_id = own_course(&db, &user, &course_id).await?;
+    let deleted = db
+        .execute(
+            "delete from conversations where id = $1 and course_id = $2",
+            &[&id, &course_id],
+        )
+        .await?;
+    if deleted == 0 {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)

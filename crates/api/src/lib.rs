@@ -5,6 +5,7 @@ mod courses;
 mod db;
 mod error;
 mod llm;
+mod map;
 mod sources;
 mod storage;
 #[cfg(test)]
@@ -24,7 +25,10 @@ use worker::*;
 fn router(env: Env) -> Router {
     Router::new()
         .route("/api/courses", get(courses::list).post(courses::create))
-        .route("/api/courses/{id}", delete(courses::delete))
+        .route(
+            "/api/courses/{id}",
+            delete(courses::delete).patch(courses::update),
+        )
         .route(
             "/api/courses/{id}/sources",
             get(sources::list).post(sources::register),
@@ -46,8 +50,11 @@ fn router(env: Env) -> Router {
         .route("/api/courses/{id}/conversations", get(ask::list))
         .route(
             "/api/courses/{id}/conversations/{conversation_id}",
-            get(ask::read).post(ask::save),
+            get(ask::read).post(ask::save).delete(ask::delete),
         )
+        .route("/api/courses/{id}/map", get(map::read))
+        .route("/api/courses/{id}/links", post(map::link_files))
+        .route("/api/sources/{id}/concepts", post(map::find_concepts))
         .route("/api/read-images", post(llm::read_images))
         .route("/api/health", get(health))
         .route("/api/me", get(me))
