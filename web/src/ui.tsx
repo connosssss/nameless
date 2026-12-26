@@ -94,6 +94,7 @@ const icons = {
   delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   files: 'M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   folder: 'M9 6l6 6-6 6',
+  map: 'M9.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM15.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM9.5 7.5l6.5 1.5M8 9.3l3.8 6.4M17.2 11.3l-2.9 4.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   newFolder:
     'M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v6M9 13.5h6',
@@ -165,13 +166,15 @@ export function PaneHeader({ title, children }: { title: string; children?: Reac
 
 export function PaneItem({
   title,
+  icon,
   href,
   isOpen = false,
   busy,
   onDelete,
 }: {
   title: string
-  href?: string
+  icon?: keyof typeof icons
+  href: string
   isOpen?: boolean
   busy: boolean
   onDelete: () => void
@@ -182,9 +185,10 @@ export function PaneItem({
         href={href}
         title={title}
         aria-current={isOpen ? 'page' : undefined}
-        className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
       >
-        {title}
+        {icon && <span className="shrink-0"><Icon name={icon} /></span>}
+        <span className="truncate">{title}</span>
       </a>
       <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
         <IconButton icon="delete" size="small" label={`Delete ${title}`} disabled={busy} onClick={onDelete} />

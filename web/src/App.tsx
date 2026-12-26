@@ -15,8 +15,8 @@ export default function App() {
   if (!data) return <SignIn />
   if (hash === '#/account') return <Account key={data.user.id} />
 
-  const [, mapCourseId] = hash.match(/^#\/courses\/([^/]+)\/map$/) ?? []
-  if (mapCourseId) {
+  const [, mapCourseId, mapId] = hash.match(/^#\/courses\/([^/]+)\/maps\/([^/]+)$/) ?? []
+  if (mapId) {
     return (
       <Suspense
         fallback={
@@ -25,7 +25,7 @@ export default function App() {
           </Page>
         }
       >
-        <CourseMap key={mapCourseId} courseId={mapCourseId} />
+        <CourseMap key={mapId} courseId={mapCourseId} mapId={mapId} />
       </Suspense>
     )
   }

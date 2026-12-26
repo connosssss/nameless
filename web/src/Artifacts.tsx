@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, errorText } from './api';
+import { shortTime } from './dates';
 import { ErrorMessage, PaneHeader, PaneItem } from './ui';
 
 export type Artifact = { id: string; kind: 'map' | 'note'; title: string; createdAt: string };
@@ -18,8 +19,8 @@ export function Artifacts({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function remove({ id, title }: Artifact) {
-    if (!window.confirm(`Delete "${title}"? This can't be undone.`)) return;
+  async function remove({ id, title, createdAt }: Artifact) {
+    if (!window.confirm(`Delete "${title}, ${shortTime(createdAt)}"? This can't be undone.`)) return;
     setBusy(true);
     setError('');
 
@@ -44,13 +45,15 @@ export function Artifacts({
         )}
         {!artifacts && !loadError && <p className="px-2 py-1">Loading artifacts…</p>}
         {artifacts?.length === 0 && (
-          <p className="px-2 py-1">Things you make from this course will be listed here.</p>
+          <p className="px-2 py-1">Maps you make of this course will be listed here.</p>
         )}
         <ul>
           {artifacts?.map((artifact) => (
             <PaneItem
               key={artifact.id}
-              title={artifact.title}
+              title={`${artifact.title}, ${shortTime(artifact.createdAt)}`}
+              icon="map"
+              href={`#/courses/${courseId}/maps/${artifact.id}`}
               busy={busy}
               onDelete={() => remove(artifact)}
             />

@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from './api';
 import { Artifacts, type Artifact } from './Artifacts';
+import { ArtifactTools } from './ArtifactTools';
 import { Conversations, type Conversation } from './Conversations';
 import { CourseSettings, type Side } from './CourseSettings';
 import { Sources, type Source } from './Sources';
 import type { Found } from './SourceText';
-import { ErrorMessage, HeaderLink, IconButton, IconLink } from './ui';
+import { ErrorMessage, IconButton, IconLink } from './ui';
 
 const Ask = lazy(() => import('./Ask'));
 const SourceText = lazy(() => import('./SourceText'));
@@ -134,21 +135,24 @@ export function CoursePage({
 
   const chats = (
     <Pane label="Chats and artifacts" side={chatsSide} isOpen={openPane === 'chats'}>
-      <div className="grid h-full grid-cols-1 grid-rows-[repeat(2,minmax(0,max-content))] content-start gap-4 px-2 pb-6">
-        <Conversations
-          courseId={course.id}
-          conversations={conversations.items}
-          loadError={conversations.error}
-          openId={conversationId}
-          onChanged={conversations.refresh}
-          onDeleted={chatDeleted}
-        />
-        <Artifacts
-          courseId={course.id}
-          artifacts={artifacts.items}
-          loadError={artifacts.error}
-          onChanged={artifacts.refresh}
-        />
+      <div className="flex h-full flex-col">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[repeat(2,minmax(0,max-content))] content-start gap-4 px-2 pb-2">
+          <Conversations
+            courseId={course.id}
+            conversations={conversations.items}
+            loadError={conversations.error}
+            openId={conversationId}
+            onChanged={conversations.refresh}
+            onDeleted={chatDeleted}
+          />
+          <Artifacts
+            courseId={course.id}
+            artifacts={artifacts.items}
+            loadError={artifacts.error}
+            onChanged={artifacts.refresh}
+          />
+        </div>
+        <ArtifactTools courseId={course.id} onMade={artifacts.refresh} />
       </div>
     </Pane>
   );
@@ -211,7 +215,6 @@ export function CoursePage({
         </h1>
         {details && <span className="truncate text-sm max-sm:hidden">{details}</span>}
         <nav aria-label="Course" className="ml-auto flex shrink-0 items-center gap-1">
-          <HeaderLink href={`${base}/map`}>Concept map</HeaderLink>
           <IconLink
             icon="settings"
             label="Settings"
