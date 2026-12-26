@@ -14,7 +14,7 @@ import {
 import { placeLabel } from './files';
 import { Graph } from './Graph';
 import { loadMap, makeMap } from './makeMap';
-import { Button, Card, ErrorMessage, TextLink } from './ui';
+import { Button, ErrorMessage, HeaderButton, Page } from './ui';
 
 export default function CourseMap({ courseId }: { courseId: string }) {
   const [map, setMap] = useState<Map>();
@@ -37,17 +37,19 @@ export default function CourseMap({ courseId }: { courseId: string }) {
   }, [courseId]);
 
   const graph = useMemo(() => map && buildGraph(map), [map]);
+  const back = { label: 'Back to the course', href: `#/courses/${courseId}` };
 
   if (!map || !graph) {
     return (
-      <Card>
-        <TextLink href={`#/courses/${courseId}`}>Back to the course</TextLink>
-        {error ? (
-          <ErrorMessage>{error === 'Not found' ? 'Course not found.' : error}</ErrorMessage>
-        ) : (
-          <p>Loading…</p>
-        )}
-      </Card>
+      <Page wide back={back}>
+        <div className="p-6">
+          {error ? (
+            <ErrorMessage>{error === 'Not found' ? 'Course not found.' : error}</ErrorMessage>
+          ) : (
+            <p>Loading…</p>
+          )}
+        </div>
+      </Page>
     );
   }
 
@@ -92,90 +94,95 @@ export default function CourseMap({ courseId }: { courseId: string }) {
   const concept = graph.concepts.find(({ id }) => id === selected);
   const details = { graph, courseId, onOpen: setSelected };
 
-  return (
-    <main className="flex h-dvh flex-col" onKeyDown={close}>
-      <header className="grid gap-2 border-b border-line px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <TextLink href={`#/courses/${courseId}`}>Back to the course</TextLink>
-          <h1 className="min-w-0 flex-1 basis-40 truncate text-xl font-medium text-heading">
-            {map.course}
-          </h1>
-          {graph.concepts.length > 0 && (
-            <div className="flex gap-1" role="group" aria-label="View">
-              {['Graph', 'List'].map((name) => (
-                <Button
-                  key={name}
-                  variant={isList === (name === 'List') ? 'primary' : 'secondary'}
-                  aria-pressed={isList === (name === 'List')}
-                  onClick={() => setIsList(name === 'List')}
-                >
-                  {name}
-                </Button>
-              ))}
-            </div>
-          )}
-          {hasReady && (
-            <div>
-              <Button variant="secondary" disabled={exporting} onClick={() => exportVault(map)}>
-                {exporting ? 'Exporting…' : 'Export to Obsidian'}
-              </Button>
-            </div>
-          )}
+  const actions = (
+    <>
+      {graph.concepts.length > 0 && (
+        <div className="flex gap-1" role="group" aria-label="View">
+          {['Graph', 'List'].map((name) => (
+            <HeaderButton
+              key={name}
+              aria-pressed={isList === (name === 'List')}
+              onClick={() => setIsList(name === 'List')}
+            >
+              {name}
+            </HeaderButton>
+          ))}
         </div>
-        {isOutdated && isMade && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {!progress && <p>This map is out of date.</p>}
-            <div>
-              <Button disabled={progress !== ''} onClick={() => update(map)}>Update the map</Button>
-            </div>
+      )}
+      {hasReady && (
+        <HeaderButton disabled={exporting} onClick={() => exportVault(map)}>
+          {exporting ? 'Exporting…' : 'Export to Obsidian'}
+        </HeaderButton>
+      )}
+    </>
+  );
+
+  const notices = (
+    <div className="grid px-4 text-sm wrap-anywhere *:pb-1.5">
+      {isOutdated && isMade && !progress && (
+        <p>
+          This map is out of date.{' '}
+          <button
+            type="button"
+            className="cursor-pointer text-heading underline"
+            onClick={() => update(map)}
+          >
+            Update the map
+          </button>
+        </p>
+      )}
+      {unfinished.length > 0 && (
+        <p>
+          Not finished reading, so not updated here: {unfinished.join(', ')}. Open them on the
+          course page to finish.
+        </p>
+      )}
+      {cut.length > 0 && (
+        <p>Too long to map in full, so only the first part is here: {cut.join(', ')}.</p>
+      )}
+      {problems.map((problem) => <ErrorMessage key={problem}>{problem}</ErrorMessage>)}
+      <p role="status" className="empty:hidden">{progress}</p>
+    </div>
+  );
+
+  return (
+    <div onKeyDown={close}>
+      <Page wide back={back} title={map.course} actions={actions} notices={notices}>
+        {graph.concepts.length === 0 && (
+          <div className="m-auto grid max-w-sm gap-4 p-4 text-center">
+            <p>{emptyText(isMade, isOutdated, hasReady)}</p>
+            {isOutdated && !isMade && (
+              <Button disabled={progress !== ''} onClick={() => update(map)}>Make the map</Button>
+            )}
           </div>
         )}
-        <p role="status" className="wrap-anywhere empty:hidden">{progress}</p>
-        {unfinished.length > 0 && (
-          <p className="wrap-anywhere">
-            Not finished reading, so not updated here: {unfinished.join(', ')}. Open them on the
-            course page to finish.
-          </p>
+        {graph.concepts.length > 0 && isList && <List {...details} selected={selected} />}
+        {graph.concepts.length > 0 && !isList && (
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+            <Graph graph={graph} selected={selected} onSelect={setSelected} />
+            {concept && (
+              <aside
+                aria-label="Concept details"
+                className="max-h-1/2 overflow-y-auto border-t border-line p-4 md:max-h-none md:w-96 md:border-t-0 md:border-l"
+              >
+                <div className="float-right ml-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setSelected(undefined);
+                      focusDot();
+                    }}
+                  >
+                    Close
+                  </Button>
+                </div>
+                <Details key={concept.id} {...details} concept={concept} isOpen />
+              </aside>
+            )}
+          </div>
         )}
-        {cut.length > 0 && (
-          <p className="wrap-anywhere">Too long to map in full, so only the first part is here: {cut.join(', ')}.</p>
-        )}
-        {problems.map((problem) => <ErrorMessage key={problem}>{problem}</ErrorMessage>)}
-      </header>
-      {graph.concepts.length === 0 && (
-        <div className="m-auto grid max-w-sm gap-4 p-4 text-center">
-          <p>{emptyText(isMade, isOutdated, hasReady)}</p>
-          {isOutdated && !isMade && (
-            <Button disabled={progress !== ''} onClick={() => update(map)}>Make the map</Button>
-          )}
-        </div>
-      )}
-      {graph.concepts.length > 0 && isList && <List {...details} selected={selected} />}
-      {graph.concepts.length > 0 && !isList && (
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <Graph graph={graph} selected={selected} onSelect={setSelected} />
-          {concept && (
-            <aside
-              aria-label="Concept details"
-              className="max-h-1/2 overflow-y-auto border-t border-line p-4 md:max-h-none md:w-96 md:border-t-0 md:border-l"
-            >
-              <div className="float-right ml-2">
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setSelected(undefined);
-                    focusDot();
-                  }}
-                >
-                  Close
-                </Button>
-              </div>
-              <Details key={concept.id} {...details} concept={concept} isOpen />
-            </aside>
-          )}
-        </div>
-      )}
-    </main>
+      </Page>
+    </div>
   );
 }
 

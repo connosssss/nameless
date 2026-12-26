@@ -1,10 +1,42 @@
 import type { ComponentProps, ReactNode } from 'react'
 
-export function Card({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
+export function Page({
+  back,
+  title,
+  actions,
+  notices,
+  wide = false,
+  plain = false,
+  children,
+}: {
+  back?: { label: string; href: string }
+  title?: string
+  actions?: ReactNode
+  notices?: ReactNode
+  wide?: boolean
+  plain?: boolean
+  children: ReactNode
+}) {
+  const frame = `border-t border-line bg-page lg:rounded-t-xl lg:border-x ${wide ? 'lg:mx-2' : 'lg:mx-72'}`
+
   return (
-    <main className={`mx-auto mt-[10vh] grid gap-4 px-4 pb-8 ${wide ? 'max-w-2xl' : 'max-w-sm'}`}>
-      {children}
-    </main>
+    <div className={`flex h-dvh flex-col ${plain ? 'bg-page' : 'bg-pane'}`}>
+      <header className="flex min-h-13 shrink-0 flex-wrap items-center gap-1 px-2 py-2">
+        {back && <IconLink icon="back" {...back} />}
+        {title && (
+          <h1 className="min-w-0 flex-1 basis-40 truncate px-1 font-medium text-heading" title={title}>
+            {title}
+          </h1>
+        )}
+        {actions && <div className="ml-auto flex items-center gap-1">{actions}</div>}
+      </header>
+      {notices}
+      <main
+        className={`min-h-0 flex-1 ${wide ? 'flex flex-col overflow-hidden' : 'overflow-y-auto'} ${plain ? '' : frame}`}
+      >
+        {wide ? children : <div className="mx-auto grid max-w-2xl gap-4 px-6 pt-10 pb-16">{children}</div>}
+      </main>
+    </div>
   )
 }
 
@@ -106,6 +138,19 @@ export function IconLink({ icon, label, size = 'normal', ...props }: ComponentPr
     <a className={`${iconStyle} ${iconSizes[size]}`} aria-label={label} title={label} {...props}>
       <Icon name={icon} />
     </a>
+  )
+}
+
+const headerItemStyle =
+  'rounded-md px-2.5 py-1.5 text-sm hover:bg-heading/5 hover:text-heading aria-pressed:bg-heading/8 aria-pressed:text-heading'
+
+export function HeaderLink(props: ComponentProps<'a'>) {
+  return <a className={headerItemStyle} {...props} />
+}
+
+export function HeaderButton(props: ComponentProps<'button'>) {
+  return (
+    <button type="button" className={`cursor-pointer disabled:cursor-default ${headerItemStyle}`} {...props} />
   )
 }
 

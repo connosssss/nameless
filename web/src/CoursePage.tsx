@@ -4,7 +4,7 @@ import { Conversations, type Conversation } from './Conversations';
 import { CourseSettings, type Side } from './CourseSettings';
 import { Sources, type Source } from './Sources';
 import type { Found } from './SourceText';
-import { ErrorMessage, IconButton, IconLink } from './ui';
+import { ErrorMessage, HeaderLink, IconButton, IconLink } from './ui';
 
 const Ask = lazy(() => import('./Ask'));
 const SourceText = lazy(() => import('./SourceText'));
@@ -199,12 +199,7 @@ export function CoursePage({
         </h1>
         {details && <span className="truncate text-sm max-sm:hidden">{details}</span>}
         <nav aria-label="Course" className="ml-auto flex shrink-0 items-center gap-1">
-          <a
-            href={`${base}/map`}
-            className="rounded-md px-2.5 py-1.5 text-sm hover:bg-heading/5 hover:text-heading"
-          >
-            Concept map
-          </a>
+          <HeaderLink href={`${base}/map`}>Concept map</HeaderLink>
           <IconLink
             icon="settings"
             label="Settings"
