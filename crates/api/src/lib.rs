@@ -1,3 +1,4 @@
+mod artifacts;
 mod ask;
 mod auth;
 mod chunks;
@@ -52,6 +53,11 @@ fn router(env: Env) -> Router {
         .route(
             "/api/courses/{id}/conversations/{conversation_id}",
             get(ask::read).post(ask::save).delete(ask::delete),
+        )
+        .route("/api/courses/{id}/artifacts", get(artifacts::list))
+        .route(
+            "/api/courses/{id}/artifacts/{artifact_id}",
+            delete(artifacts::delete),
         )
         .route("/api/courses/{id}/map", get(map::read))
         .route("/api/courses/{id}/links", post(map::link_files))

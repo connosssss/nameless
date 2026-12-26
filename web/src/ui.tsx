@@ -154,11 +154,41 @@ export function HeaderButton(props: ComponentProps<'button'>) {
   )
 }
 
-export function PaneHeader({ title, children }: { title: string; children: ReactNode }) {
+export function PaneHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex h-10 items-center justify-between pl-2">
+    <div className="flex h-10 shrink-0 items-center justify-between pl-2">
       <h2 className="font-medium text-heading">{title}</h2>
       {children}
     </div>
+  )
+}
+
+export function PaneItem({
+  title,
+  href,
+  isOpen = false,
+  busy,
+  onDelete,
+}: {
+  title: string
+  href?: string
+  isOpen?: boolean
+  busy: boolean
+  onDelete: () => void
+}) {
+  return (
+    <li className={`group flex items-center rounded-md ${isOpen ? 'bg-heading/8' : 'hover:bg-heading/5'}`}>
+      <a
+        href={href}
+        title={title}
+        aria-current={isOpen ? 'page' : undefined}
+        className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
+      >
+        {title}
+      </a>
+      <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <IconButton icon="delete" size="small" label={`Delete ${title}`} disabled={busy} onClick={onDelete} />
+      </div>
+    </li>
   )
 }
