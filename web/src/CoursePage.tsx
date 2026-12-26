@@ -9,6 +9,7 @@ import type { Found } from './SourceText';
 import { ErrorMessage, IconButton, IconLink } from './ui';
 
 const Ask = lazy(() => import('./Ask'));
+const Note = lazy(() => import('./Note'));
 const SourceText = lazy(() => import('./SourceText'));
 
 export type Course = { id: string; name: string; code: string | null; term: string | null };
@@ -17,6 +18,7 @@ export type CourseView = {
   conversationId?: string;
   sourceId?: string;
   found?: Found;
+  noteId?: string;
   isSettings?: boolean;
 };
 
@@ -24,7 +26,7 @@ const sideKey = 'filesSide';
 
 export function CoursePage({
   course,
-  view: { conversationId, sourceId, found, isSettings = false },
+  view: { conversationId, sourceId, found, noteId, isSettings = false },
   onRenamed,
   onDeleted,
 }: {
@@ -46,7 +48,7 @@ export function CoursePage({
   const [busy, setBusy] = useState(false);
 
   if (conversationId && conversationId !== chatId) setChatId(conversationId);
-  const isHome = !conversationId && !sourceId && !isSettings;
+  const isHome = !conversationId && !sourceId && !noteId && !isSettings;
   const chatHref = chatId ? `${base}/ask/${chatId}` : base;
 
   useEffect(() => {
@@ -149,7 +151,11 @@ export function CoursePage({
             courseId={course.id}
             artifacts={artifacts.items}
             loadError={artifacts.error}
+            openId={noteId}
             onChanged={artifacts.refresh}
+            onDeleted={(id) => {
+              if (id === noteId) window.location.replace(chatHref);
+            }}
           />
         </div>
         <ArtifactTools courseId={course.id} onMade={artifacts.refresh} />
@@ -169,6 +175,7 @@ export function CoursePage({
               courseId={course.id}
               conversationId={chatId}
               onSaved={conversations.refresh}
+              onNoted={artifacts.refresh}
             />
           </div>
         )}
@@ -180,6 +187,11 @@ export function CoursePage({
               found={found}
               onSaved={sources.refresh}
             />
+          </Sheet>
+        )}
+        {noteId && (
+          <Sheet key={noteId} closeHref={chatHref}>
+            <Note courseId={course.id} noteId={noteId} />
           </Sheet>
         )}
         {isSettings && (

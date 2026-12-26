@@ -30,16 +30,16 @@ export default function App() {
     )
   }
 
-  const [, courseId, conversationId, sourceId, page, ord, settings] =
+  const [, courseId, conversationId, sourceId, page, ord, noteId, settings] =
     hash.match(
-      /^#\/courses\/([^/]+)(?:\/ask\/([^/]+)|\/files\/([^/]+)(?:\/(\d+)\/(\d+))?|\/(settings))?$/,
+      /^#\/courses\/([^/]+)(?:\/ask\/([^/]+)|\/files\/([^/]+)(?:\/(\d+)\/(\d+))?|\/notes\/([^/]+)|\/(settings))?$/,
     ) ?? []
   const found = page ? { page: Number(page), ord: Number(ord) } : undefined
   return (
     <Courses
       key={data.user.id}
       openId={courseId}
-      view={{ conversationId, sourceId, found, isSettings: settings !== undefined }}
+      view={{ conversationId, sourceId, found, noteId, isSettings: settings !== undefined }}
     />
   )
 }

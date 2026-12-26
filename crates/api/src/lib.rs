@@ -59,6 +59,7 @@ fn router(env: Env) -> Router {
             "/api/courses/{id}/artifacts/{artifact_id}",
             get(artifacts::read).delete(artifacts::delete),
         )
+        .route("/api/courses/{id}/notes", post(ask::save_note))
         .route("/api/courses/{id}/map", get(map::read).post(map::save))
         .route("/api/courses/{id}/links", post(map::link_files))
         .route("/api/sources/{id}/concepts", post(map::find_concepts))
