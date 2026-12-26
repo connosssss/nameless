@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { isUnclear, type ImageBlock } from './blocks';
 import type { TextBlock } from './core';
 import { FileText, statusText, type View } from './fileText';
-import { prepareMeanings } from './meanings';
-import { Button, Card, ErrorMessage, TextLink, Title } from './ui';
+import { Button, ErrorMessage, Title } from './ui';
 
 export type Found = { page: number; ord: number };
 
@@ -14,13 +13,15 @@ const readers = {
 };
 
 export default function SourceText({
-  courseId,
   sourceId,
+  title,
   found,
+  onSaved,
 }: {
-  courseId: string;
   sourceId: string;
+  title?: string;
   found?: Found;
+  onSaved: () => Promise<void>;
 }) {
   const [state, setState] = useState<{ file: FileText; view: View }>();
 
@@ -33,8 +34,8 @@ export default function SourceText({
 
   const isSaved = state?.view.saved;
   useEffect(() => {
-    if (isSaved) void prepareMeanings(courseId);
-  }, [courseId, isSaved]);
+    if (isSaved) onSaved().catch(() => {});
+  }, [isSaved, onSaved]);
 
   const loaded = state?.view.sections !== undefined;
   useEffect(() => {
@@ -44,14 +45,14 @@ export default function SourceText({
     else document.querySelector(`[data-page="${found?.page}"]`)?.scrollIntoView();
   }, [loaded, found?.page, found?.ord]);
 
-  if (!state) return <Card wide>Loading…</Card>;
+  if (!state) return <p>Loading…</p>;
   const { file, view } = state;
-  const { title, sections, wholePages, saved, error } = view;
+  const { sections, wholePages, saved, error } = view;
+  const name = title ?? view.title;
 
   return (
-    <Card wide>
-      <TextLink href={`#/courses/${courseId}`}>Back to the course</TextLink>
-      {title && <Title>{title}</Title>}
+    <>
+      {name && <Title>{name}</Title>}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {!error && <p role="status">{statusText(view)}</p>}
       {sections?.map((section, page) => {
@@ -92,7 +93,7 @@ export default function SourceText({
           Read the whole file again
         </Button>
       )}
-    </Card>
+    </>
   );
 }
 

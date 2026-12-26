@@ -173,8 +173,10 @@ pub async fn embed(env: &Env, texts: &[String]) -> Result<String, ApiError> {
     Ok(call(env, EMBEDDING_MODEL, "batchEmbedContents", body).await?.text().await?)
 }
 
-pub async fn embed_question(env: &Env, question: &str) -> Option<String> {
-    embed(env, &[format!("task: search result | query: {question}")]).await.ok()
+pub async fn embed_searches(env: &Env, searches: &[String]) -> Option<String> {
+    let texts: Vec<String> =
+        searches.iter().map(|search| format!("task: search result | query: {search}")).collect();
+    embed(env, &texts).await.ok()
 }
 
 fn model(env: &Env) -> Result<String, ApiError> {

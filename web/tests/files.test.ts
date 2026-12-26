@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { filePath, folderTree } from '../src/files.ts';
+import { cleanFolder, filePath, folderPaths, folderTree, hasFiles, withoutFolder } from '../src/files.ts';
 
 test('files are grouped into nested folders in order', () => {
   const files = [
@@ -37,4 +37,22 @@ test('a path has the folder only when there is one', () => {
   assert.equal(filePath({ folder: 'Exams/2024', title: 'Midterm' }), 'Exams/2024/Midterm');
   assert.equal(filePath({ folder: '', title: 'Midterm' }), 'Midterm');
   assert.equal(filePath({ title: 'Midterm' }), 'Midterm');
+});
+
+test('empty folders sit in the tree beside folders with files', () => {
+  const tree = folderTree([{ folder: 'Exams/2024' }], ['Week 1', 'Exams', 'Exams/2025']);
+  assert.deepEqual(folderPaths(tree), ['Exams', 'Exams/2024', 'Exams/2025', 'Week 1']);
+  assert.deepEqual(tree.folders.map(hasFiles), [true, false]);
+});
+
+test('a new folder name is cleaned the way the API cleans it', () => {
+  assert.equal(cleanFolder('  Exams / Week\t 1/ '), 'Exams/Week 1');
+  assert.equal(cleanFolder('   '), '');
+  assert.throws(() => cleanFolder('Exams/..'));
+  assert.throws(() => cleanFolder('a'.repeat(501)));
+});
+
+test('removing a folder takes its inner folders and keeps its parent', () => {
+  assert.deepEqual(withoutFolder(['A/B', 'A/B/C', 'A/Bee'], 'A/B'), ['A/Bee', 'A']);
+  assert.deepEqual(withoutFolder(['A', 'B'], 'A'), ['B']);
 });

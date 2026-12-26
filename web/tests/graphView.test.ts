@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fit, nextPoint, toGraph, zoom } from '../src/graphView.ts';
+import { dotRadius, fit, nextPoint, roomyLabels, toGraph, zoom } from '../src/graphView.ts';
 
 const size = { width: 400, height: 300 };
 const margin = { width: 50, height: 50 };
@@ -28,6 +28,46 @@ test('fitting centers the dots inside the margins', () => {
   const one = fit([{ x: 7, y: 7 }], size, margin);
   assert.deepEqual([one.x + 7 * one.scale, one.y + 7 * one.scale], [200, 150]);
   assert.ok(fit(points, { width: 0, height: 0 }, margin).scale > 0);
+});
+
+test('dots grow with their connections, up to a limit', () => {
+  assert.ok(dotRadius(0) < dotRadius(1) && dotRadius(1) < dotRadius(8));
+  assert.equal(dotRadius(100), dotRadius(1000));
+});
+
+test('labels without room give way to better connected concepts until zoomed in', () => {
+  const small = { id: 'small', x: 30, y: 6, radius: 5, labelWidth: 80 };
+  const big = { id: 'big', x: 0, y: 0, radius: 10, labelWidth: 80 };
+  const apart = { id: 'apart', x: 300, y: 0, radius: 5, labelWidth: 80 };
+  assert.deepEqual(roomyLabels([small, big, apart], 1), new Set(['big', 'apart']));
+  assert.deepEqual(roomyLabels([small, big, apart], 4), new Set(['big', 'small', 'apart']));
+
+  assert.deepEqual(roomyLabels([small, big, apart], 1, 8), new Set(['big']));
+  assert.deepEqual(roomyLabels([small, big, apart], 4, 8), new Set(['big', 'small', 'apart']));
+
+  const above = { id: 'above', x: 0, y: -15, radius: 5, labelWidth: 80 };
+  assert.deepEqual(roomyLabels([above, big], 1), new Set(['big']));
+});
+
+test('shown labels never overlap in a crowded graph', () => {
+  const dots = Array.from({ length: 400 }, (_, i) => ({
+    id: String(i),
+    x: (i * 137) % 900,
+    y: (i * 251) % 700,
+    radius: 5 + (i % 9) * 3,
+    labelWidth: 40 + (i % 7) * 25,
+  }));
+  const roomy = roomyLabels(dots, 0.8);
+  const shown = dots.filter(({ id }) => roomy.has(id));
+  assert.ok(shown.length > 20);
+  for (const a of shown) {
+    for (const b of shown) {
+      if (a === b) continue;
+      const across = Math.abs(a.x - b.x) * 0.8;
+      const down = Math.abs(a.y + a.radius - b.y - b.radius) * 0.8;
+      assert.ok(across >= (a.labelWidth + b.labelWidth) / 2 || down >= 16 - 1e-9, `${a.id} ${b.id}`);
+    }
+  }
 });
 
 test('arrow keys go to the nearest dot in that direction', () => {

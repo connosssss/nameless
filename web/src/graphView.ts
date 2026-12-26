@@ -2,9 +2,21 @@ export type Point = { x: number; y: number };
 export type View = Point & { scale: number };
 export type Size = { width: number; height: number };
 
+export const defaultSettings = {
+  dotSize: 1,
+  lineWidth: 1,
+  textFade: 0,
+  center: 1,
+  repel: 1,
+  link: 1,
+  distance: 1,
+};
+export type Settings = typeof defaultSettings;
+
 const minScale = 0.1;
 const maxScale = 4;
 const maxFitScale = 1.3;
+export const labelHeight = 16;
 
 const directions: Record<string, Point> = {
   ArrowUp: { x: 0, y: -1 },
@@ -41,6 +53,60 @@ export function fit(points: Point[], { width, height }: Size, margin: Size): Vie
     y: height / 2 - ((top + bottom) / 2) * scale,
     scale,
   };
+}
+
+export function dotRadius(connections: number) {
+  return Math.min(30, 5 + 2 * connections);
+}
+
+type Box = { left: number; right: number; top: number; bottom: number };
+type Labeled = Point & { id: string; radius: number; labelWidth: number };
+
+export function roomyLabels(dots: Labeled[], scale: number, minRadius = 0): Set<string> {
+  const roomy = new Set<string>();
+  const rows = new Map<number, Box[]>();
+  for (const { id, x, y, radius, labelWidth } of dots.toSorted((a, b) => b.radius - a.radius)) {
+    const label = {
+      left: x * scale - labelWidth / 2,
+      right: x * scale + labelWidth / 2,
+      top: (y + radius) * scale,
+      bottom: (y + radius) * scale + labelHeight,
+    };
+    if (radius * scale >= minRadius && isFree(rows, label)) {
+      roomy.add(id);
+      take(rows, label);
+    }
+    take(rows, {
+      left: (x - radius) * scale,
+      right: (x + radius) * scale,
+      top: (y - radius) * scale,
+      bottom: (y + radius) * scale,
+    });
+  }
+  return roomy;
+}
+
+function isFree(rows: Map<number, Box[]>, box: Box) {
+  for (let row = rowOf(box.top); row <= rowOf(box.bottom); row++) {
+    if (rows.get(row)?.some((other) => overlaps(other, box))) return false;
+  }
+  return true;
+}
+
+function take(rows: Map<number, Box[]>, box: Box) {
+  for (let row = rowOf(box.top); row <= rowOf(box.bottom); row++) {
+    const taken = rows.get(row);
+    if (taken) taken.push(box);
+    else rows.set(row, [box]);
+  }
+}
+
+function rowOf(y: number) {
+  return Math.floor(y / labelHeight);
+}
+
+function overlaps(a: Box, b: Box) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 export function nextPoint<T extends Point>(points: T[], from: T, key: string): T | undefined {

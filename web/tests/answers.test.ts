@@ -75,7 +75,8 @@ test('a status that does not match the links is corrected', () => {
     ['Status: full\n\nA [7].', 'none'],
     ['Status: full\n\nA [1].\n\nB.', 'partial'],
     ['Status: partial - x\n\nA.', 'none'],
-    ['Status: partial - x\n\nA [1].', 'partial'],
+    ['Status: partial - x\n\nA [1].', 'full'],
+    ['Status: partial - x\n\nA [1].\n\nB.', 'partial'],
     ['Status: none - x\n\nA [1].', 'partial'],
     ['Status: none - x\n\nA.', 'none'],
     ['Status: none - x\n\narr[1] is second.', 'none'],
@@ -89,6 +90,15 @@ test('a status that does not match the links is corrected', () => {
   assert.equal(checkedStatus(message('Status: none - x\n\nA [1].')).missing, 'x');
 });
 
+test('an answer that is mostly linked counts as covered and keeps what is missing', () => {
+  const mostly = 'A [1].\n\nB [2].\n\nC.';
+  assert.equal(checkedStatus(message(`Status: full\n\n${mostly}`)).coverage, 'full');
+  assert.equal(checkedStatus(message(`Status: full\n\n${mostly}\n\nD.`)).coverage, 'partial');
+  assert.equal(checkedStatus(message(`Status: none - x\n\n${mostly}`)).coverage, 'partial');
+  const { coverage, missing } = checkedStatus(message(`Status: partial - x\n\n${mostly}`));
+  assert.deepEqual([coverage, missing], ['full', 'x']);
+});
+
 test('lists and formulas share the link on the line that introduces them', () => {
   const cases: [string, string][] = [
     ['The phases are:\n- A [1]\n- B [3]', 'full'],
@@ -96,7 +106,7 @@ test('lists and formulas share the link on the line that introduces them', () =>
     ['- Kinetic energy [1]:\n$$K = \\frac{1}{2}mv^2$$', 'full'],
     ['- Kinetic energy [1]:\n\n$$\nK:\n= 1\n$$\n\nwhere $K$ is energy.\n- B [3]', 'full'],
     ['Steps [1]:\n$$a$$\n$$b$$', 'full'],
-    ['- A [1]\n- Ideal gas law:\n$$PV = nRT$$\n- B [3]', 'partial'],
+    ['- A [1]\n- Ideal gas law:\n$$PV = nRT$$', 'partial'],
     ['A [1].\n\n$$x$$', 'partial'],
     ['Cube root $\\sqrt[3]{x}$.', 'none'],
   ];

@@ -53,6 +53,8 @@ export function citedPassages({ answer, passages }: Message) {
   return passages.filter(({ number }) => numbers.has(number));
 }
 
+const MOSTLY_LINKED = 2 / 3;
+
 const formulas =
   /(?:\$\$.+?\$\$|\\\[.+?\\\])(?:\s*\n\s*(?=where\b|here\b|with\b|in this\b|\$\$|\\\[))?/gis;
 
@@ -65,8 +67,9 @@ export function checkedStatus(message: Message) {
     .split('\n')
     .filter((line) => /[\p{L}\p{N}]/u.test(line));
 
+  const linked = lines.filter(isLinked).length / lines.length;
   let checked: Coverage = 'partial';
-  if (!lines.some(isLinked)) checked = 'none';
-  else if ((coverage ?? 'full') === 'full' && lines.every(isLinked)) checked = 'full';
+  if (!linked) checked = 'none';
+  else if (coverage !== 'none' && linked >= MOSTLY_LINKED) checked = 'full';
   return { coverage: checked, missing, text };
 }
