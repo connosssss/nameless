@@ -42,7 +42,7 @@ export function CourseSettings({
             </label>
           ))}
         </div>
-        <p className="text-sm">Chats go on the other side. This is saved in this browser for all of your courses.</p>
+        <p className="text-sm">Chats and artifacts go on the other side. This is saved in this browser for all of your courses.</p>
       </fieldset>
       <section className="mt-6 grid gap-3">
         <h2 className="font-medium text-heading">Course</h2>

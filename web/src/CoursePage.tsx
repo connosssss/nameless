@@ -1,12 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from './api';
+import { Artifacts, type Artifact } from './Artifacts';
+import { ArtifactTools } from './ArtifactTools';
 import { Conversations, type Conversation } from './Conversations';
 import { CourseSettings, type Side } from './CourseSettings';
 import { Sources, type Source } from './Sources';
 import type { Found } from './SourceText';
-import { ErrorMessage, HeaderLink, IconButton, IconLink } from './ui';
+import { ErrorMessage, IconButton, IconLink } from './ui';
 
 const Ask = lazy(() => import('./Ask'));
+const Note = lazy(() => import('./Note'));
 const SourceText = lazy(() => import('./SourceText'));
 
 export type Course = { id: string; name: string; code: string | null; term: string | null };
@@ -15,6 +18,7 @@ export type CourseView = {
   conversationId?: string;
   sourceId?: string;
   found?: Found;
+  noteId?: string;
   isSettings?: boolean;
 };
 
@@ -22,7 +26,7 @@ const sideKey = 'filesSide';
 
 export function CoursePage({
   course,
-  view: { conversationId, sourceId, found, isSettings = false },
+  view: { conversationId, sourceId, found, noteId, isSettings = false },
   onRenamed,
   onDeleted,
 }: {
@@ -34,6 +38,7 @@ export function CoursePage({
   const base = `#/courses/${course.id}`;
   const sources = useList<Source>(`/api/courses/${course.id}/sources`);
   const conversations = useList<Conversation>(`/api/courses/${course.id}/conversations`);
+  const artifacts = useList<Artifact>(`/api/courses/${course.id}/artifacts`);
   const [chatId, setChatId] = useState(conversationId);
   const [filesSide, setFilesSide] = useState<Side>(() =>
     localStorage.getItem(sideKey) === 'right' ? 'right' : 'left',
@@ -43,7 +48,7 @@ export function CoursePage({
   const [busy, setBusy] = useState(false);
 
   if (conversationId && conversationId !== chatId) setChatId(conversationId);
-  const isHome = !conversationId && !sourceId && !isSettings;
+  const isHome = !conversationId && !sourceId && !noteId && !isSettings;
   const chatHref = chatId ? `${base}/ask/${chatId}` : base;
 
   useEffect(() => {
@@ -82,7 +87,7 @@ export function CoursePage({
   }
 
   async function remove() {
-    if (!window.confirm(`Delete ${course.name} with all of its files and questions? This can't be undone.`)) return;
+    if (!window.confirm(`Delete ${course.name} with all of its files, chats and artifacts? This can't be undone.`)) return;
     setBusy(true);
     setError('');
 
@@ -106,7 +111,7 @@ export function CoursePage({
     <div key={pane} className="lg:hidden">
       <IconButton
         icon={pane}
-        label={pane === 'files' ? 'Files' : 'Chats'}
+        label={pane === 'files' ? 'Files' : 'Chats and artifacts'}
         aria-expanded={openPane === pane}
         onClick={() => setOpenPane(openPane === pane ? undefined : pane)}
       />
@@ -115,29 +120,46 @@ export function CoursePage({
 
   const files = (
     <Pane label="Files" side={filesSide} isOpen={openPane === 'files'}>
-      <Sources
-        courseId={course.id}
-        sources={sources.items}
-        loadError={sources.error}
-        openId={sourceId}
-        onChanged={sources.refresh}
-        onDeleted={(id) => {
-          if (id === sourceId) window.location.replace(chatHref);
-        }}
-      />
+      <div className="h-full overflow-y-auto px-2 pb-6">
+        <Sources
+          courseId={course.id}
+          sources={sources.items}
+          loadError={sources.error}
+          openId={sourceId}
+          onChanged={sources.refresh}
+          onDeleted={(id) => {
+            if (id === sourceId) window.location.replace(chatHref);
+          }}
+        />
+      </div>
     </Pane>
   );
 
   const chats = (
-    <Pane label="Chats" side={chatsSide} isOpen={openPane === 'chats'}>
-      <Conversations
-        courseId={course.id}
-        conversations={conversations.items}
-        loadError={conversations.error}
-        openId={conversationId}
-        onChanged={conversations.refresh}
-        onDeleted={chatDeleted}
-      />
+    <Pane label="Chats and artifacts" side={chatsSide} isOpen={openPane === 'chats'}>
+      <div className="flex h-full flex-col">
+        <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[repeat(2,minmax(0,max-content))] content-start gap-4 px-2 pb-2">
+          <Conversations
+            courseId={course.id}
+            conversations={conversations.items}
+            loadError={conversations.error}
+            openId={conversationId}
+            onChanged={conversations.refresh}
+            onDeleted={chatDeleted}
+          />
+          <Artifacts
+            courseId={course.id}
+            artifacts={artifacts.items}
+            loadError={artifacts.error}
+            openId={noteId}
+            onChanged={artifacts.refresh}
+            onDeleted={(id) => {
+              if (id === noteId) window.location.replace(chatHref);
+            }}
+          />
+        </div>
+        <ArtifactTools courseId={course.id} />
+      </div>
     </Pane>
   );
 
@@ -153,6 +175,7 @@ export function CoursePage({
               courseId={course.id}
               conversationId={chatId}
               onSaved={conversations.refresh}
+              onNoted={artifacts.refresh}
             />
           </div>
         )}
@@ -164,6 +187,11 @@ export function CoursePage({
               found={found}
               onSaved={sources.refresh}
             />
+          </Sheet>
+        )}
+        {noteId && (
+          <Sheet key={noteId} closeHref={chatHref}>
+            <Note courseId={course.id} noteId={noteId} />
           </Sheet>
         )}
         {isSettings && (
@@ -199,7 +227,6 @@ export function CoursePage({
         </h1>
         {details && <span className="truncate text-sm max-sm:hidden">{details}</span>}
         <nav aria-label="Course" className="ml-auto flex shrink-0 items-center gap-1">
-          <HeaderLink href={`${base}/map`}>Concept map</HeaderLink>
           <IconLink
             icon="settings"
             label="Settings"
@@ -243,7 +270,7 @@ function Pane({
   return (
     <aside
       aria-label={label}
-      className={`w-72 shrink-0 overflow-y-auto bg-pane px-2 pb-6 text-sm max-lg:fixed max-lg:inset-y-0 max-lg:z-20 max-lg:w-80 max-lg:max-w-[85vw] max-lg:pt-3 ${
+      className={`w-72 shrink-0 bg-pane text-sm max-lg:fixed max-lg:inset-y-0 max-lg:z-20 max-lg:w-80 max-lg:max-w-[85vw] max-lg:pt-3 ${
         side === 'left' ? 'max-lg:left-0' : 'max-lg:right-0'
       } ${isOpen ? '' : 'max-lg:hidden'}`}
     >

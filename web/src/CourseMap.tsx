@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { errorText } from './api';
+import { api, errorText } from './api';
 import {
   buildGraph,
   connections,
-  filesToRead,
   needsLinks,
   type ConceptGraph,
   type CourseMap as Map,
@@ -11,40 +10,43 @@ import {
   type MapFile,
   type Place,
 } from './concepts';
+import { shortTime } from './dates';
 import { placeLabel } from './files';
 import { Graph } from './Graph';
-import { loadMap, makeMap } from './makeMap';
 import { Button, ErrorMessage, HeaderButton, Page } from './ui';
 
-export default function CourseMap({ courseId }: { courseId: string }) {
-  const [map, setMap] = useState<Map>();
+type SavedMap = { title: string; createdAt: string; outdated: boolean; content: Map };
+
+export default function CourseMap({ courseId, mapId }: { courseId: string; mapId: string }) {
+  const [saved, setSaved] = useState<SavedMap>();
   const [error, setError] = useState('');
-  const [problems, setProblems] = useState<string[]>([]);
-  const [progress, setProgress] = useState('');
+  const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [isList, setIsList] = useState(false);
   const [selected, setSelected] = useState<string>();
-  const left = useRef<AbortController>(undefined);
 
   useEffect(() => {
-    const stop = new AbortController();
-    left.current = stop;
-    loadMap(courseId).then(
-      (map) => !stop.signal.aborted && setMap(map),
-      (e) => !stop.signal.aborted && setError(errorText(e)),
+    let ignore = false;
+    api<SavedMap>(`/api/courses/${courseId}/artifacts/${mapId}`).then(
+      (saved) => !ignore && setSaved(saved),
+      (e) => !ignore && setError(errorText(e)),
     );
-    return () => stop.abort();
-  }, [courseId]);
 
+    return () => {
+      ignore = true;
+    };
+  }, [courseId, mapId]);
+
+  const map = saved?.content;
   const graph = useMemo(() => map && buildGraph(map), [map]);
   const back = { label: 'Back to the course', href: `#/courses/${courseId}` };
 
-  if (!map || !graph) {
+  if (!saved || !map || !graph) {
     return (
       <Page wide back={back}>
         <div className="p-6">
           {error ? (
-            <ErrorMessage>{error === 'Not found' ? 'Course not found.' : error}</ErrorMessage>
+            <ErrorMessage>{error === 'Not found' ? 'Map not found.' : error}</ErrorMessage>
           ) : (
             <p>Loading…</p>
           )}
@@ -53,28 +55,14 @@ export default function CourseMap({ courseId }: { courseId: string }) {
     );
   }
 
-  async function update(map: Map) {
-    const { signal } = left.current!;
-    setProblems([]);
-    setProgress('Starting…');
-    try {
-      const problems = await makeMap(courseId, map, signal, setMap, setProgress);
-      setProblems(problems);
-    } catch (e) {
-      if (signal.aborted) return;
-      setProblems([errorText(e)]);
-    }
-    setProgress('');
-  }
-
   async function exportVault(map: Map) {
-    setProblems([]);
+    setExportError('');
     setExporting(true);
     try {
       const { downloadVault } = await import('./exportVault');
       await downloadVault(map);
     } catch (e) {
-      setProblems([`The export didn't work. ${errorText(e)}`]);
+      setExportError(`The export didn't work. ${errorText(e)}`);
     } finally {
       setExporting(false);
     }
@@ -86,78 +74,59 @@ export default function CourseMap({ courseId }: { courseId: string }) {
     focusDot();
   }
 
-  const isMade = map.files.some(({ concepts }) => concepts);
-  const isOutdated = filesToRead(map).length > 0 || needsLinks(map);
-  const hasReady = map.files.some(({ ready }) => ready);
   const unfinished = map.files.filter(({ ready }) => !ready).map(({ title }) => title);
+  const missed = map.files.filter(({ ready, current }) => ready && !current).map(({ title }) => title);
   const cut = map.files.filter(({ cut, concepts }) => cut && concepts).map(({ title }) => title);
   const concept = graph.concepts.find(({ id }) => id === selected);
   const details = { graph, courseId, onOpen: setSelected };
 
   const actions = (
     <>
-      {graph.concepts.length > 0 && (
-        <div className="flex gap-1" role="group" aria-label="View">
-          {['Graph', 'List'].map((name) => (
-            <HeaderButton
-              key={name}
-              aria-pressed={isList === (name === 'List')}
-              onClick={() => setIsList(name === 'List')}
-            >
-              {name}
-            </HeaderButton>
-          ))}
-        </div>
-      )}
-      {hasReady && (
-        <HeaderButton disabled={exporting} onClick={() => exportVault(map)}>
-          {exporting ? 'Exporting…' : 'Export to Obsidian'}
-        </HeaderButton>
-      )}
+      <div className="flex gap-1" role="group" aria-label="View">
+        {['Graph', 'List'].map((name) => (
+          <HeaderButton
+            key={name}
+            aria-pressed={isList === (name === 'List')}
+            onClick={() => setIsList(name === 'List')}
+          >
+            {name}
+          </HeaderButton>
+        ))}
+      </div>
+      <HeaderButton disabled={exporting} onClick={() => exportVault(map)}>
+        {exporting ? 'Exporting…' : 'Export to Obsidian'}
+      </HeaderButton>
     </>
   );
 
   const notices = (
     <div className="grid px-4 text-sm wrap-anywhere *:pb-1.5">
-      {isOutdated && isMade && !progress && (
+      {saved.outdated && (
         <p>
-          This map is out of date.{' '}
-          <button
-            type="button"
-            className="cursor-pointer text-heading underline"
-            onClick={() => update(map)}
-          >
-            Update the map
-          </button>
+          Your files have changed since this map was made. Make a new one on the{' '}
+          <a href={back.href} className="text-heading underline">course page</a>.
         </p>
       )}
       {unfinished.length > 0 && (
-        <p>
-          Not finished reading, so not updated here: {unfinished.join(', ')}. Open them on the
-          course page to finish.
-        </p>
+        <p>Not finished reading when this map was made, so not up to date here: {unfinished.join(', ')}.</p>
       )}
+      {missed.length > 0 && (
+        <p>The LLM couldn't map these, so they aren't up to date here: {missed.join(', ')}.</p>
+      )}
+      {needsLinks(map) && <p>Some links between files are missing, because connecting them didn't finish.</p>}
       {cut.length > 0 && (
         <p>Too long to map in full, so only the first part is here: {cut.join(', ')}.</p>
       )}
-      {problems.map((problem) => <ErrorMessage key={problem}>{problem}</ErrorMessage>)}
-      <p role="status" className="empty:hidden">{progress}</p>
+      {exportError && <ErrorMessage>{exportError}</ErrorMessage>}
     </div>
   );
 
   return (
     <div onKeyDown={close}>
-      <Page wide back={back} title={map.course} actions={actions} notices={notices}>
-        {graph.concepts.length === 0 && (
-          <div className="m-auto grid max-w-sm gap-4 p-4 text-center">
-            <p>{emptyText(isMade, isOutdated, hasReady)}</p>
-            {isOutdated && !isMade && (
-              <Button disabled={progress !== ''} onClick={() => update(map)}>Make the map</Button>
-            )}
-          </div>
-        )}
-        {graph.concepts.length > 0 && isList && <List {...details} selected={selected} />}
-        {graph.concepts.length > 0 && !isList && (
+      <Page wide back={back} title={`${saved.title}, ${shortTime(saved.createdAt)}`} actions={actions} notices={notices}>
+        {isList ? (
+          <List {...details} selected={selected} />
+        ) : (
           <div className="flex min-h-0 flex-1 flex-col md:flex-row">
             <Graph graph={graph} selected={selected} onSelect={setSelected} />
             {concept && (
@@ -289,13 +258,6 @@ function placeLinks({ mime, title }: MapFile, places: Place[]) {
     label: placeLabel(mime, place.page) || (places.length > 1 ? `${title}, part ${index + 1}` : title),
   }));
   return links.filter(({ label }, index) => links.findIndex((link) => link.label === label) === index);
-}
-
-function emptyText(isMade: boolean, isOutdated: boolean, hasReady: boolean) {
-  if (!hasReady) return 'There are no files to map yet. Add one on the course page first.';
-  if (isMade) return 'No concepts were found in these files.';
-  if (!isOutdated) return 'These files have no text to map.';
-  return 'See the main ideas in your files and how they connect. This takes about 15 seconds per file.';
 }
 
 function focusDot() {

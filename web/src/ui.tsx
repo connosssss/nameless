@@ -94,9 +94,12 @@ const icons = {
   delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   files: 'M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   folder: 'M9 6l6 6-6 6',
+  loading: 'M12 4a8 8 0 1 0 8 8',
+  map: 'M9.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM15.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM9.5 7.5l6.5 1.5M8 9.3l3.8 6.4M17.2 11.3l-2.9 4.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   newFolder:
     'M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.5v6M9 13.5h6',
+  note: 'M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v5h5M8.5 13h7M8.5 17h4.5',
   send: 'M12 19V5M6 11l6-6 6 6',
   settings:
     'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.82 1.18V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7.18 19.73l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.82 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
@@ -107,7 +110,7 @@ export function Icon({ name }: { name: keyof typeof icons }) {
     <svg
       aria-hidden
       viewBox="0 0 24 24"
-      className="size-4.5"
+      className={`size-4.5 ${name === 'loading' ? 'animate-spin motion-reduce:animate-none' : ''}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={name === 'more' ? 2.5 : 1.75}
@@ -154,11 +157,44 @@ export function HeaderButton(props: ComponentProps<'button'>) {
   )
 }
 
-export function PaneHeader({ title, children }: { title: string; children: ReactNode }) {
+export function PaneHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex h-10 items-center justify-between pl-2">
+    <div className="flex h-10 shrink-0 items-center justify-between pl-2">
       <h2 className="font-medium text-heading">{title}</h2>
       {children}
     </div>
+  )
+}
+
+export function PaneItem({
+  title,
+  icon,
+  href,
+  isOpen = false,
+  busy,
+  onDelete,
+}: {
+  title: string
+  icon?: keyof typeof icons
+  href: string
+  isOpen?: boolean
+  busy: boolean
+  onDelete: () => void
+}) {
+  return (
+    <li className={`group flex items-center rounded-md ${isOpen ? 'bg-heading/8' : 'hover:bg-heading/5'}`}>
+      <a
+        href={href}
+        title={title}
+        aria-current={isOpen ? 'page' : undefined}
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
+      >
+        {icon && <span className="shrink-0"><Icon name={icon} /></span>}
+        <span className="truncate">{title}</span>
+      </a>
+      <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+        <IconButton icon="delete" size="small" label={`Delete ${title}`} disabled={busy} onClick={onDelete} />
+      </div>
+    </li>
   )
 }

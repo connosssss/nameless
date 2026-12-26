@@ -1,17 +1,8 @@
-import 'katex/dist/katex.min.css';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import {
-  answerParts,
-  checkedStatus,
-  citedPassages,
-  readStatus,
-  type Message,
-  type Passage,
-} from './answers';
+import { citedPassages, readStatus, type Message, type Passage } from './answers';
 import { api, errorText, request } from './api';
-import { filePath, placeLabel } from './files';
-import { formulaHtml } from './formula';
-import { ErrorMessage, Icon } from './ui';
+import { Exchange } from './Exchange';
+import { ErrorMessage, HeaderButton, Icon } from './ui';
 
 type Event = {
   passages?: Passage[];
@@ -21,32 +12,16 @@ type Event = {
   }[];
 };
 
-const coverageLabels = {
-  full: 'Covered in files',
-  partial: 'Partially covered in files',
-  none: 'Not covered in files',
-};
-
-const unlinkedNotes = {
-  full: '',
-  partial: 'Some of this answer has no link to your files.',
-  none: 'This answer has no links to your files.',
-};
-
-const coverageDots = {
-  full: 'bg-accent',
-  partial: 'border-2 border-accent',
-  none: 'border-2 border-body',
-};
-
 export default function Ask({
   courseId,
   conversationId,
   onSaved,
+  onNoted,
 }: {
   courseId: string;
   conversationId: string;
   onSaved: () => Promise<void>;
+  onNoted: () => Promise<void>;
 }) {
   const path = `/api/courses/${courseId}/conversations/${conversationId}`;
   const [messages, setMessages] = useState<Message[]>();
@@ -131,7 +106,10 @@ export default function Ask({
         <div className="mx-auto grid max-w-3xl gap-12 px-6 py-8">
           {!messages && !error && <p>Loading…</p>}
           {messages?.map((message, index) => (
-            <Exchange key={index} courseId={courseId} message={message} />
+            <div key={index} className="grid min-w-0 grid-cols-1 gap-3">
+              <Exchange courseId={courseId} message={message} />
+              <SaveNote courseId={courseId} message={message} onNoted={onNoted} />
+            </div>
           ))}
           {reply && <Exchange courseId={courseId} message={reply} writing />}
           {busy && !reply?.answer && <p role="status" className="-mt-8">Thinking…</p>}
@@ -169,74 +147,42 @@ export default function Ask({
   );
 }
 
-type ExchangeProps = { courseId: string; message: Message; writing?: boolean };
+function SaveNote({
+  courseId,
+  message,
+  onNoted,
+}: {
+  courseId: string;
+  message: Message;
+  onNoted: () => Promise<void>;
+}) {
+  const [state, setState] = useState<'saving' | 'saved'>();
+  const [error, setError] = useState('');
 
-function Exchange({ courseId, message, writing = false }: ExchangeProps) {
-  const cited = citedPassages(message);
-  const citedFiles = [...new Set(cited.map(({ id }) => id))].map((id) =>
-    cited.filter((passage) => passage.id === id),
-  );
-  const status = writing ? readStatus(message.answer) : checkedStatus(message);
-  const { coverage, missing, text: answer } = status;
-  const link = ({ id, page, ord }: Passage) => `#/courses/${courseId}/files/${id}/${page}/${ord}`;
+  async function save() {
+    setState('saving');
+    setError('');
+
+    try {
+      await api(`/api/courses/${courseId}/notes`, 'POST', message);
+      setState('saved');
+      onNoted().catch(() => {});
+    } catch (e) {
+      setState(undefined);
+      setError(errorText(e));
+    }
+  }
 
   return (
-    <section className="grid min-w-0 gap-4">
-      <h2 className="rounded-md bg-heading/7 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere text-heading">
-        {message.question}
-      </h2>
-      {coverage && (
-        <div className="flex gap-2 text-sm wrap-anywhere">
-          <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${coverageDots[coverage]}`} />
-          <div className="min-w-0">
-            <p>{coverageLabels[coverage]}</p>
-            {(missing || (coverage !== 'full' && !writing)) && (
-              <p>
-                {missing
-                  ? `${coverage === 'full' ? 'Except' : 'Not in your files'}: ${missing}`
-                  : unlinkedNotes[coverage]}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-      <p className="leading-7 whitespace-pre-wrap wrap-anywhere text-heading">
-        {answerParts(answer).map(({ text, math, numbers }, index) => {
-          if (math) return <Formula key={index} tex={text} block={math === 'block'} answer={answer} />;
-          const passages = cited.filter(({ number }) => numbers.includes(number));
-          if (!passages.length) return text;
-          return passages.map((passage) => (
-            <a key={`${index}/${passage.number}`} href={link(passage)} className="text-accent hover:underline">
-              [{passage.number}]
-            </a>
-          ));
-        })}
-      </p>
-      {cited.length > 0 && (
-        <ul className="grid gap-1 text-xs">
-          {citedFiles.map(([file, ...others]) => (
-            <li key={file.id} className="flex flex-wrap gap-x-2 gap-y-0.5">
-              <span className="min-w-0 wrap-anywhere">{filePath(file)}</span>
-              {[file, ...others].map((passage) => (
-                <a key={passage.number} href={link(passage)} className="hover:text-heading hover:underline">
-                  {`[${passage.number}] ${placeLabel(passage.mime, passage.page)}`.trim()}
-                </a>
-              ))}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Formula({ tex, block, answer }: { tex: string; block: boolean; answer: string }) {
-  const html = formulaHtml(tex, block, answer);
-  return (
-    <span
-      className={block ? 'block overflow-x-auto overflow-y-hidden' : undefined}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <div className="-ml-2.5 flex flex-wrap items-center gap-2 text-sm">
+      <HeaderButton disabled={state === 'saving'} onClick={save}>
+        <span className="flex items-center gap-2">
+          <Icon name="note" />
+          <span role="status">{state === 'saved' ? 'Saved to artifacts' : 'Save to artifacts'}</span>
+        </span>
+      </HeaderButton>
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+    </div>
   );
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, errorText } from './api';
-import { ErrorMessage, IconButton, PaneHeader } from './ui';
+import { ErrorMessage, IconButton, PaneHeader, PaneItem } from './ui';
 
 export type Conversation = { id: string; question: string };
 
@@ -39,7 +39,7 @@ export function Conversations({
   }
 
   return (
-    <>
+    <section aria-label="Chats" className="flex min-h-0 flex-col">
       <PaneHeader title="Chats">
         <IconButton
           icon="add"
@@ -47,42 +47,27 @@ export function Conversations({
           onClick={() => (window.location.hash = `#/courses/${courseId}/ask/${crypto.randomUUID()}`)}
         />
       </PaneHeader>
-      {(error || loadError) && (
-        <div className="px-2 py-1">
-          <ErrorMessage>{error || loadError}</ErrorMessage>
-        </div>
-      )}
-      {!conversations && !loadError && <p className="px-2 py-1">Loading chats…</p>}
-      {conversations?.length === 0 && <p className="px-2 py-1">Your questions will be listed here.</p>}
-      <ul>
-        {conversations?.map((conversation) => {
-          const isOpen = conversation.id === openId;
-          return (
-            <li
+      <div className="min-h-0 overflow-y-auto">
+        {(error || loadError) && (
+          <div className="px-2 py-1">
+            <ErrorMessage>{error || loadError}</ErrorMessage>
+          </div>
+        )}
+        {!conversations && !loadError && <p className="px-2 py-1">Loading chats…</p>}
+        {conversations?.length === 0 && <p className="px-2 py-1">Your questions will be listed here.</p>}
+        <ul>
+          {conversations?.map((conversation) => (
+            <PaneItem
               key={conversation.id}
-              className={`group flex items-center rounded-md ${isOpen ? 'bg-heading/8' : 'hover:bg-heading/5'}`}
-            >
-              <a
-                href={`#/courses/${courseId}/ask/${conversation.id}`}
-                title={conversation.question}
-                aria-current={isOpen ? 'page' : undefined}
-                className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 hover:text-heading ${isOpen ? 'text-heading' : ''}`}
-              >
-                {conversation.question}
-              </a>
-              <div className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
-                <IconButton
-                  icon="delete"
-                  size="small"
-                  label={`Delete ${conversation.question}`}
-                  disabled={busy}
-                  onClick={() => remove(conversation)}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+              title={conversation.question}
+              href={`#/courses/${courseId}/ask/${conversation.id}`}
+              isOpen={conversation.id === openId}
+              busy={busy}
+              onDelete={() => remove(conversation)}
+            />
+          ))}
+        </ul>
+      </div>
+    </section>
   );
 }

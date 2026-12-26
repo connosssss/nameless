@@ -15,8 +15,8 @@ export default function App() {
   if (!data) return <SignIn />
   if (hash === '#/account') return <Account key={data.user.id} />
 
-  const [, mapCourseId] = hash.match(/^#\/courses\/([^/]+)\/map$/) ?? []
-  if (mapCourseId) {
+  const [, mapCourseId, mapId] = hash.match(/^#\/courses\/([^/]+)\/maps\/([^/]+)$/) ?? []
+  if (mapId) {
     return (
       <Suspense
         fallback={
@@ -25,21 +25,21 @@ export default function App() {
           </Page>
         }
       >
-        <CourseMap key={mapCourseId} courseId={mapCourseId} />
+        <CourseMap key={mapId} courseId={mapCourseId} mapId={mapId} />
       </Suspense>
     )
   }
 
-  const [, courseId, conversationId, sourceId, page, ord, settings] =
+  const [, courseId, conversationId, sourceId, page, ord, noteId, settings] =
     hash.match(
-      /^#\/courses\/([^/]+)(?:\/ask\/([^/]+)|\/files\/([^/]+)(?:\/(\d+)\/(\d+))?|\/(settings))?$/,
+      /^#\/courses\/([^/]+)(?:\/ask\/([^/]+)|\/files\/([^/]+)(?:\/(\d+)\/(\d+))?|\/notes\/([^/]+)|\/(settings))?$/,
     ) ?? []
   const found = page ? { page: Number(page), ord: Number(ord) } : undefined
   return (
     <Courses
       key={data.user.id}
       openId={courseId}
-      view={{ conversationId, sourceId, found, isSettings: settings !== undefined }}
+      view={{ conversationId, sourceId, found, noteId, isSettings: settings !== undefined }}
     />
   )
 }

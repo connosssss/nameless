@@ -29,6 +29,7 @@ const CANDIDATES: i64 = 20;
 const PICKED_CHARS: i64 = 60_000;
 const REMEMBERED: i64 = 6;
 const MAX_QUESTION_CHARS: usize = 2000;
+const MAX_TITLE_CHARS: usize = 200;
 
 const INSTRUCTIONS: &str = "\
 You help a student with a course. Each question comes with numbered passages found in the student's course files.
@@ -79,6 +80,7 @@ pub struct Ask {
 pub struct Passage {
     pub number: usize,
     pub id: Uuid,
+    #[serde(default)]
     pub folder: String,
     pub title: String,
     pub mime: String,
@@ -171,10 +173,7 @@ pub async fn save(
 ) -> Result<StatusCode, ApiError> {
     let course_id = own_course(&db, &user, &course_id).await?;
     let question = clean_question(&message.question)?;
-    let answer = message.answer.replace('\0', "");
-    if answer.trim().is_empty() {
-        return Err(ApiError::Invalid("There is no answer to save"));
-    }
+    let answer = clean_answer(&message.answer)?;
     let passages = json!(message.passages).to_string();
 
     let saved = db
@@ -199,6 +198,32 @@ pub async fn save(
     if saved == 0 {
         return Err(ApiError::NotFound);
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn save_note(
+    user: User,
+    Db(db): Db,
+    Path(course_id): Path<String>,
+    Json(message): Json<Message>,
+) -> Result<StatusCode, ApiError> {
+    let course_id = own_course(&db, &user, &course_id).await?;
+    let question = clean_question(&message.question)?;
+    let answer = clean_answer(&message.answer)?;
+    let content =
+        json!({ "question": question, "answer": answer, "passages": message.passages }).to_string();
+    let title = note_title(&question);
+
+    db.execute(
+        "insert into artifacts (course_id, kind, title, content)
+         select $1, 'note', $2, $3::text::jsonb
+         where not exists (
+           select 1 from artifacts
+           where course_id = $1 and kind = 'note' and content = $3::text::jsonb
+         )",
+        &[&course_id, &title, &content],
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -229,6 +254,23 @@ fn clean_question(question: &str) -> Result<String, ApiError> {
         return Err(ApiError::Invalid("Use 2000 characters or fewer"));
     }
     Ok(question)
+}
+
+fn clean_answer(answer: &str) -> Result<String, ApiError> {
+    let answer = answer.replace('\0', "");
+    if answer.trim().is_empty() {
+        return Err(ApiError::Invalid("There is no answer to save"));
+    }
+    Ok(answer)
+}
+
+pub(crate) fn note_title(question: &str) -> String {
+    let title = question.split_whitespace().collect::<Vec<_>>().join(" ");
+    if title.chars().count() <= MAX_TITLE_CHARS {
+        return title;
+    }
+    let cut: String = title.chars().take(MAX_TITLE_CHARS).collect();
+    format!("{}…", cut.trim_end())
 }
 
 async fn recent(db: &Client, course_id: &Uuid, id: &Uuid) -> Result<Vec<Exchange>, ApiError> {

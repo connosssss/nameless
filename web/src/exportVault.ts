@@ -1,4 +1,4 @@
-import { api } from './api';
+import { api, errorText } from './api';
 import type { SavedChunk } from './blocks';
 import type { CourseMap } from './concepts';
 import { zipNotes } from './core';
@@ -7,7 +7,10 @@ import { exportedFiles, noteName, vaultNotes } from './obsidian';
 export async function downloadVault(map: CourseMap) {
   const texts = await Promise.all(
     exportedFiles(map).map(async ({ id }) => {
-      const { chunks } = await api<{ chunks: SavedChunk[] }>(`/api/sources/${id}/text`);
+      const { chunks } = await api<{ chunks: SavedChunk[] }>(`/api/sources/${id}/text`).catch((e) => {
+        if (errorText(e) === 'Not found') return { chunks: [] };
+        throw e;
+      });
       return [id, chunks] as const;
     }),
   );

@@ -1,5 +1,5 @@
 use crate::{
-    ask::{passage_text, prompt, Exchange},
+    ask::{note_title, passage_text, prompt, Exchange, Passage},
     pick::Plan,
 };
 
@@ -53,4 +53,18 @@ fn a_problem_comes_with_the_rules_for_writing_one() {
     let prompt = prompt(&[], "", "Quiz me", &plan("Quiz me", true));
     let (_, asked) = turns(&prompt)[0];
     assert!(asked.contains("Question: Quiz me\n\nThe student wants a problem"), "{asked}");
+}
+
+#[test]
+fn notes_are_titled_by_their_question_on_one_line() {
+    assert_eq!(note_title("What is\n  torque?"), "What is torque?");
+    assert_eq!(note_title(&"é".repeat(200)), "é".repeat(200));
+    assert_eq!(note_title(&"é".repeat(201)), format!("{}…", "é".repeat(200)));
+}
+
+#[test]
+fn passages_saved_before_folders_can_still_be_read() {
+    let old = r#"{"number":1,"id":"00000000-0000-0000-0000-000000000001","title":"Notes","mime":"text/plain","page":1,"ord":0}"#;
+    let passage: Passage = serde_json::from_str(old).unwrap();
+    assert_eq!(passage.folder, "");
 }
