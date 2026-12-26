@@ -299,5 +299,5 @@ function emptyText(isMade: boolean, isOutdated: boolean, hasReady: boolean) {
 }
 
 function focusDot() {
-  document.querySelector<SVGGElement>('[data-dot][tabindex="0"]')?.focus();
+  document.querySelector<HTMLElement>('[data-dot][tabindex="0"]')?.focus();
 }
