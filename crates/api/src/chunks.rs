@@ -202,7 +202,7 @@ pub async fn search(
     }
     let exact = q.contains('"') || q.split_whitespace().any(|word| word.starts_with('-'));
     let meaning = if meaning && !exact && q.trim().chars().count() >= MEANING_CHARS {
-        SendFuture::new(llm::embed_question(&env, q.trim())).await
+        SendFuture::new(llm::embed_searches(&env, &[q.trim().to_string()])).await
     } else {
         None
     };

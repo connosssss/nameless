@@ -22,12 +22,13 @@ type Event = {
 };
 
 const coverageLabels = {
-  full: 'Fully covered in files',
+  full: 'Covered in files',
   partial: 'Partially covered in files',
   none: 'Not covered in files',
 };
 
 const unlinkedNotes = {
+  full: '',
   partial: 'Some of this answer has no link to your files.',
   none: 'This answer has no links to your files.',
 };
@@ -181,7 +182,7 @@ function Exchange({ courseId, message, writing = false }: ExchangeProps) {
 
   return (
     <section className="grid min-w-0 gap-4">
-      <h2 className="rounded-xl bg-heading/7 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere text-heading">
+      <h2 className="rounded-md bg-heading/7 px-4 py-3 text-lg whitespace-pre-wrap wrap-anywhere text-heading">
         {message.question}
       </h2>
       {coverage && (
@@ -189,8 +190,12 @@ function Exchange({ courseId, message, writing = false }: ExchangeProps) {
           <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${coverageDots[coverage]}`} />
           <div className="min-w-0">
             <p>{coverageLabels[coverage]}</p>
-            {coverage !== 'full' && (missing || !writing) && (
-              <p>{missing ? `Not in your files: ${missing}` : unlinkedNotes[coverage]}</p>
+            {(missing || (coverage !== 'full' && !writing)) && (
+              <p>
+                {missing
+                  ? `${coverage === 'full' ? 'Except' : 'Not in your files'}: ${missing}`
+                  : unlinkedNotes[coverage]}
+              </p>
             )}
           </div>
         </div>

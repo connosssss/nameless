@@ -3,3 +3,6 @@
 
 # Local secrets
 .env
+
+# Course files used for testing
+example slides/
