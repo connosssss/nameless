@@ -158,7 +158,7 @@ export function CoursePage({
             }}
           />
         </div>
-        <ArtifactTools courseId={course.id} onMade={artifacts.refresh} />
+        <ArtifactTools courseId={course.id} />
       </div>
     </Pane>
   );

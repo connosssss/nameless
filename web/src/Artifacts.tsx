@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorText } from './api';
 import { shortTime } from './dates';
-import { ErrorMessage, PaneHeader, PaneItem } from './ui';
+import { finishMap, useMaking } from './makeMap';
+import { ErrorMessage, Icon, PaneHeader, PaneItem } from './ui';
 
 export type Artifact = { id: string; kind: 'map' | 'note'; title: string; createdAt: string };
 
@@ -22,6 +23,15 @@ export function Artifacts({
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { progress, madeId } = useMaking(courseId);
+  const isMaking = progress !== '' && !artifacts?.some(({ id }) => id === madeId);
+
+  useEffect(() => {
+    if (!madeId) return;
+    onChanged()
+      .then(() => setError(''), (e) => setError(errorText(e)))
+      .finally(() => finishMap(courseId, madeId));
+  }, [courseId, madeId, onChanged]);
 
   async function remove(artifact: Artifact) {
     if (!window.confirm(`Delete "${fullTitle(artifact)}"? This can't be undone.`)) return;
@@ -49,10 +59,11 @@ export function Artifacts({
           </div>
         )}
         {!artifacts && !loadError && <p className="px-2 py-1">Loading artifacts…</p>}
-        {artifacts?.length === 0 && (
+        {artifacts?.length === 0 && !isMaking && (
           <p className="px-2 py-1">Maps you make and answers you save will be listed here.</p>
         )}
         <ul>
+          {isMaking && <MapInProgress progress={progress} />}
           {artifacts?.map((artifact) => (
             <PaneItem
               key={artifact.id}
@@ -68,6 +79,22 @@ export function Artifacts({
       </div>
     </section>
   );
+}
+
+function MapInProgress({ progress }: { progress: string }) {
+  return (
+    <li ref={scrollToRow} aria-busy className="flex gap-2 px-2 py-1.5">
+      <span className="shrink-0"><Icon name="loading" /></span>
+      <div className="min-w-0 wrap-anywhere">
+        <p>Concept map</p>
+        <p role="status" className="text-xs">{progress}</p>
+      </div>
+    </li>
+  );
+}
+
+function scrollToRow(row: HTMLLIElement | null) {
+  row?.scrollIntoView({ block: 'nearest' });
 }
 
 function fullTitle({ kind, title, createdAt }: Artifact) {

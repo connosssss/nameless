@@ -94,6 +94,7 @@ const icons = {
   delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   files: 'M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
   folder: 'M9 6l6 6-6 6',
+  loading: 'M12 4a8 8 0 1 0 8 8',
   map: 'M9.5 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM20 9.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM15.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM9.5 7.5l6.5 1.5M8 9.3l3.8 6.4M17.2 11.3l-2.9 4.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   newFolder:
@@ -109,7 +110,7 @@ export function Icon({ name }: { name: keyof typeof icons }) {
     <svg
       aria-hidden
       viewBox="0 0 24 24"
-      className="size-4.5"
+      className={`size-4.5 ${name === 'loading' ? 'animate-spin motion-reduce:animate-none' : ''}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={name === 'more' ? 2.5 : 1.75}

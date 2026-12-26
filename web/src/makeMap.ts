@@ -21,11 +21,15 @@ export function clearProblems(courseId: string) {
   change(courseId, { problems: [] });
 }
 
+export function finishMap(courseId: string, madeId: string) {
+  if (making.get(courseId)?.madeId === madeId) change(courseId, { progress: '', madeId: undefined });
+}
+
 export async function makeMap(courseId: string) {
   if (making.get(courseId)?.progress) return;
   const problems: string[] = [];
   const onProgress = (progress: string) => change(courseId, { progress });
-  change(courseId, { progress: 'Starting…', problems: [], madeId: undefined });
+  change(courseId, { progress: 'Starting…', problems: [] });
 
   let madeId: string | undefined;
   try {
@@ -33,7 +37,7 @@ export async function makeMap(courseId: string) {
   } catch (e) {
     problems.push(errorText(e));
   }
-  change(courseId, { progress: '', problems, madeId });
+  change(courseId, madeId ? { problems, madeId } : { problems, progress: '' });
 }
 
 async function saveMap(courseId: string, problems: string[], onProgress: (text: string) => void) {

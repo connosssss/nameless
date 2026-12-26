@@ -1,13 +1,8 @@
-import { useEffect } from 'react';
 import { clearProblems, makeMap, useMaking } from './makeMap';
 import { ErrorMessage, HeaderButton, Icon, IconButton } from './ui';
 
-export function ArtifactTools({ courseId, onMade }: { courseId: string; onMade: () => Promise<void> }) {
-  const { progress, problems, madeId } = useMaking(courseId);
-
-  useEffect(() => {
-    if (madeId) onMade().catch(() => {});
-  }, [madeId, onMade]);
+export function ArtifactTools({ courseId }: { courseId: string }) {
+  const { progress, problems } = useMaking(courseId);
 
   return (
     <div className="grid shrink-0 gap-2 border-t border-line p-2">
@@ -19,7 +14,6 @@ export function ArtifactTools({ courseId, onMade }: { courseId: string; onMade: 
           <IconButton icon="close" size="small" label="Dismiss" onClick={() => clearProblems(courseId)} />
         </div>
       )}
-      <p role="status" className="px-2 wrap-anywhere empty:hidden">{progress}</p>
       <div role="group" aria-label="Make artifacts" className="flex flex-wrap gap-1">
         <HeaderButton
           title="Map the main ideas in your files. New files take about 15 seconds each"
